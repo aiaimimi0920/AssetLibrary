@@ -268,8 +268,9 @@ function presentDetail(item, trigger) {
   element("detail").scrollTop = 0;
   element("detail-title").textContent = item.title;
   element("detail-kind").textContent = kinds[item.kind] ?? item.kind;
-  element("detail-summary").textContent = item.summary ?? "";
-  element("detail-summary").hidden = !item.summary;
+  const summaryText = item.summary || item.loomPackage?.description || "";
+  element("detail-summary").textContent = summaryText;
+  element("detail-summary").hidden = !summaryText;
   element("detail-description").textContent = item.detail ?? "";
   element("detail-description").hidden = !item.detail;
   element("detail-space").hidden = !hostSpace;

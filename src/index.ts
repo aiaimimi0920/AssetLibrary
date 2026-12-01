@@ -6,6 +6,7 @@ import type { NAccountEnv } from "./identity/naccount-config";
 import { authRoutes } from "./identity/naccount-routes";
 import { naccountIdentity } from "./identity/naccount-session";
 import { inspectionRoutes } from "./inspections/routes";
+import { loomRoutes } from "./loom/publish";
 import { observeResponse } from "./operations/events";
 import { readiness } from "./operations/readiness";
 import { scheduledWork } from "./operations/scheduled";
@@ -80,6 +81,8 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext) {
     ? await naccountIdentity(request, env)
     : await authenticate(request, env);
   if (request.method === "GET" && path === "/v1/me") return json({ principal });
+  const loomResponse = await loomRoutes(request, env, principal);
+  if (loomResponse) return loomResponse;
   const assetRequests = await assetRequestRoutes(request, env, principal);
   if (assetRequests) return assetRequests;
   const distribution = await distributionRoutes(request, env, principal);

@@ -1,6 +1,7 @@
 import { decodeFormats, defaultAssetAttributes } from "../assets/taxonomy";
 import { HttpError } from "../http";
 import { distributionPoliciesSql } from "../inspections/policy";
+import { type LoomPackageMetadata, scanResultLoomMetadata } from "../loom/metadata";
 import { admittedScan, type ScannerRelease } from "../scanner/deployment";
 import { parseScanFact, scanCurrent } from "../scanner/facts";
 import { effectiveVersionSpace } from "../spaces/catalog";
@@ -107,7 +108,8 @@ export function isDistributable(row: PublicationRow, release?: ScannerRelease | 
   );
 }
 
-export function publicationView(row: PublicationRow) {
+export function publicationView(row: PublicationRow, resolvedLoom?: LoomPackageMetadata | null) {
+  const loomPackage = resolvedLoom ?? scanResultLoomMetadata(row);
   return {
     id: row.id,
     resourceId: row.resource_id,
@@ -118,6 +120,7 @@ export function publicationView(row: PublicationRow) {
     space: effectiveVersionSpace(row.profile_space, row.inspection_policy),
     summary: row.summary ?? "",
     detail: row.detail ?? "",
+    ...(loomPackage ? { loomPackage } : {}),
     cover:
       row.cover_key === null
         ? null

@@ -1,4 +1,5 @@
 import { HttpError, json } from "../http";
+import { attachLoomMetadata } from "../loom/metadata";
 import { pageInput, uuid } from "../page";
 import {
   isDistributable,
@@ -19,6 +20,7 @@ export async function listPublications(
   url: URL,
   actor?: string,
   release?: ScannerRelease | null,
+  bucket?: R2Bucket,
 ) {
   const resourceId = url.searchParams.get("resourceId");
   if (
@@ -37,16 +39,19 @@ export async function listPublications(
   for (const key of ["category", "style", "format", "license"]) pagination.searchParams.delete(key);
   const kind = url.searchParams.get("kind");
   const query = url.searchParams.get("q");
+  const latest = url.searchParams.get("latest");
   if (
     (kind !== null &&
       (!["art", "capability", "mcp", "application"].includes(kind) ||
         url.searchParams.getAll("kind").length !== 1)) ||
     (query !== null &&
-      (!query.trim() || query.length > 100 || url.searchParams.getAll("q").length !== 1))
+      (!query.trim() || query.length > 100 || url.searchParams.getAll("q").length !== 1)) ||
+    (latest !== null && (latest !== "1" || url.searchParams.getAll("latest").length !== 1))
   )
     throw new HttpError(400, "INVALID_CATALOG_FILTER");
   pagination.searchParams.delete("kind");
   pagination.searchParams.delete("q");
+  pagination.searchParams.delete("latest");
   const { after, limit } = pageInput(pagination);
   const hasExplicitAssetFilter =
     assetFilters.category !== null ||
@@ -58,6 +63,17 @@ export async function listPublications(
       ? ""
       : `AND (r.owner = ? OR EXISTS
     (SELECT 1 FROM download_grants g WHERE g.publication_id = p.id AND g.principal = ? AND g.state = 'active'))`;
+  const latestGuard =
+    latest === "1"
+      ? `AND NOT EXISTS (
+          SELECT 1 FROM publications p2 JOIN versions v2 ON v2.id = p2.version_id
+          WHERE v2.resource_id = versions.resource_id
+            AND p2.state = 'published'
+            AND v2.state = 'approved'
+            AND v2.revision = p2.version_revision
+            AND (p2.created_at > p.created_at OR (p2.created_at = p.created_at AND p2.id > p.id))
+        )`
+      : "";
 
   return withOptionalSchemas(db, async (showcase, assetMarket) => {
     if (!assetMarket && hasExplicitAssetFilter) {
@@ -86,21 +102,30 @@ export async function listPublications(
       ${assetFilters.format === null ? "" : "AND EXISTS (SELECT 1 FROM json_each(COALESCE(va.formats, '[]')) WHERE value = ?)"}
       ${assetFilters.license === null ? "" : "AND COALESCE(va.license, 'unspecified') = ?"}
       ${query === null ? "" : "AND instr(lower(versions.title), lower(?)) > 0"}
+      ${latestGuard}
       ${library} ORDER BY p.id LIMIT ?`)
       .bind(...args)
       .all<PublicationRow>();
     const scanned = result.results.slice(0, limit);
+    const distributable = scanned.filter((row) => isDistributable(row, release));
+    const loomMap = await attachLoomMetadata(db, bucket, distributable);
     return json({
-      items: scanned.filter((row) => isDistributable(row, release)).map(publicationView),
+      items: distributable.map((row) => publicationView(row, loomMap.get(row.version_id) ?? null)),
       nextAfter: result.results.length > limit ? (scanned.at(-1)?.id ?? null) : null,
     });
   });
 }
 
-export async function publicDetail(db: D1Database, id: string, release?: ScannerRelease | null) {
+export async function publicDetail(
+  db: D1Database,
+  id: string,
+  release?: ScannerRelease | null,
+  bucket?: R2Bucket,
+) {
   const row = await loadPublication(db, id);
   if (!isDistributable(row, release)) throw new HttpError(404, "NOT_FOUND");
-  return json(publicationView(row));
+  const loomMap = await attachLoomMetadata(db, bucket, [row]);
+  return json(publicationView(row, loomMap.get(row.version_id) ?? null));
 }
 
 export async function publicCover(

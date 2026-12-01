@@ -246,7 +246,8 @@ export function renderStoreCards(container, items, { kinds, codes, renderBadges,
     body.append(makeNode("p", `${kinds[item.kind] ?? item.kind}${spaceTag}`, "asset-type"), title);
     const badges = renderBadges(item);
     if (badges) body.append(badges);
-    if (item.summary) body.append(makeNode("p", item.summary, "asset-summary"));
+    const summaryText = item.summary || item.loomPackage?.description || "";
+    if (summaryText) body.append(makeNode("p", summaryText, "asset-summary"));
     const meta = makeNode("p", "", "asset-meta");
     const size =
       item.size < 1024

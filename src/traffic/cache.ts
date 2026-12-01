@@ -195,6 +195,8 @@ const HOT_CATALOG_PATHS = [
   "/v1/catalog?limit=20",
   "/v1/catalog?limit=20&section=applications",
   "/v1/catalog?limit=20&section=loom",
+  "/v1/catalog?limit=20&section=loom&kind=art&latest=1",
+  "/v1/catalog?limit=20&section=loom&kind=mcp&latest=1",
   "/v1/catalog?limit=20&section=assets",
   "/v1/catalog?limit=20&space=loom",
   "/v1/catalog?limit=20&space=otter",
@@ -222,6 +224,7 @@ export async function maybePurgePublicEdgeCache(
     const pubId = unlistMatch[1];
     targets.push(...HOT_CATALOG_PATHS, `/v1/catalog/${pubId}`, `/v1/catalog/${pubId}/cover`);
   } else if (
+    pathname === "/v1/loom/publish" ||
     /^\/v1\/versions\/[0-9a-f-]{36}\/publish$/.test(pathname) ||
     (/^\/v1\/resources\/[0-9a-f-]{36}(?:\/|$)/.test(pathname) && !pathname.endsWith("/uploads"))
   ) {

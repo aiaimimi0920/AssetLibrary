@@ -10,7 +10,7 @@ import {
   type TrafficCacheEnv,
   withPublicEdgeCache,
 } from "../traffic/cache";
-import { downloadContent } from "./content";
+import { downloadContent, publicPackageContent } from "./content";
 import { changeGrant, downloadAuthority, readGrant } from "./grants";
 import { listPublications, publicCover, publicDetail } from "./queries";
 import { issueTicket } from "./tickets";
@@ -44,7 +44,7 @@ export async function catalogRoutes(
       async (upstream) =>
         cachedPublicJson(
           upstream,
-          await listPublications(env.DB, new URL(upstream.url), undefined, release),
+          await listPublications(env.DB, new URL(upstream.url), undefined, release, env.QUARANTINE),
         ),
       ctx,
     );
@@ -52,6 +52,10 @@ export async function catalogRoutes(
   const parts = url.pathname.split("/");
   if (!uuid.test(parts[3] ?? "")) throw new HttpError(404, "NOT_FOUND");
   const release = deploymentAdmission(env);
+  if (parts.length === 5 && parts[4] === "package" && ["GET", "HEAD"].includes(request.method)) {
+    if (url.search) throw new HttpError(400, "INVALID_QUERY");
+    return publicPackageContent(request, env, parts[3] ?? "", release);
+  }
   if (parts.length === 5 && parts[4] === "cover" && ["GET", "HEAD"].includes(request.method)) {
     if (!validCoverQuery(url)) throw new HttpError(400, "INVALID_QUERY");
     const coverTtl = parseEdgeTtl(env.COVER_EDGE_CACHE_SECONDS, 3600);
@@ -76,7 +80,10 @@ export async function catalogRoutes(
     request,
     publicTtl,
     async (upstream) =>
-      cachedPublicJson(upstream, await publicDetail(env.DB, parts[3] ?? "", release)),
+      cachedPublicJson(
+        upstream,
+        await publicDetail(env.DB, parts[3] ?? "", release, env.QUARANTINE),
+      ),
     ctx,
   );
 }
@@ -85,7 +92,7 @@ export async function distributionRoutes(request: Request, env: DistributionEnv,
   const url = new URL(request.url);
   if (url.pathname === "/v1/me/library" && request.method === "GET") {
     const release = deploymentAdmission(env);
-    return listPublications(env.DB, url, actor, release);
+    return listPublications(env.DB, url, actor, release, env.QUARANTINE);
   }
   const parts = url.pathname.split("/");
   if (parts[1] !== "v1" || parts[2] !== "publications") return null;
