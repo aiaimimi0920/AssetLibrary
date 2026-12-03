@@ -112,7 +112,7 @@ test("POST /v1/loom/publish 一步发布 Art 与 MCP、支持幂等重放、同�
 
     // 发布 streamable-http MCP 包并提取 tools / transport。
     const mcpBytes = buildMcpZip();
-    const mcpPub = await publishLoomZip(f, mcpBytes, "mcp", { key: "idem-mcp-v1-publish" });
+    const mcpPub = await publishLoomZip(f, mcpBytes, "mcp", { key: "mcp-test-1" });
     assert.equal(mcpPub.status, 201, JSON.stringify(mcpPub.body));
     assert.equal(mcpPub.body.loomPackage.qualifiedId, "neuro.official/remote-docs");
     assert.equal(mcpPub.body.loomPackage.transport, "streamable-http");
