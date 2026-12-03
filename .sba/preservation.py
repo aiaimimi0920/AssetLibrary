@@ -10,6 +10,8 @@ from urllib.request import Request, urlopen
 from contract import ROOT, Failure, require
 from cloudflare import command
 
+MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
+
 
 def name(value):
     import re
@@ -20,6 +22,26 @@ def name(value):
 def digest(row):
     return hashlib.sha256(json.dumps(list(row), ensure_ascii=False, separators=(',', ':'),
                                     default=lambda b: {'bytes': bytes(b).hex()}).encode()).hexdigest()
+
+
+def row_digests(table, columns, rows):
+    if table != 'uploads':
+        return map(digest, rows)
+
+    def upload_digests():
+        state = columns.index('state')
+        schedule = columns.index('reconcile_at')
+        for row in rows:
+            row = list(row)
+            if row[state] == 'quarantined':
+                # scheduleCheck 只更新下次核对时间，不改变状态、revision、对象或审计。
+                timestamp = row[schedule]
+                require(type(timestamp) is int and 0 < timestamp <= 2**53 - 1,
+                        'ASSETLIBRARY_UPLOAD_SCHEDULE_INVALID')
+                row[schedule] = None
+            yield digest(row)
+
+    return upload_digests()
 
 
 def witness(raw):
@@ -33,10 +55,28 @@ def witness(raw):
             columns = [r[1] for r in db.execute('PRAGMA table_info(' + name(table) + ')')]
             rows = db.execute('SELECT ' + ','.join(map(name, columns)) + ' FROM ' + name(table) + ' LIMIT 100001').fetchall()
             require(len(rows) <= 100000 and len(result) < 100, 'ASSETLIBRARY_SNAPSHOT_LIMIT')
-            result[table] = {'columns': columns, 'rows': Counter(digest(r) for r in rows)}
+            result[table] = {'columns': columns, 'rows': Counter(row_digests(table, columns, rows))}
         return result
     finally:
         db.close()
+
+
+def backup_key(cloud, task_id, sha256):
+    return f"{cloud.config['bucket']}/_sba_backups/{task_id}/{sha256}.sql"
+
+
+def backup_env(cloud):
+    return {**os.environ, 'CLOUDFLARE_ACCOUNT_ID': cloud.config['accountId'], 'WRANGLER_SEND_METRICS': 'false'}
+
+
+def read_backup(cloud, task_id, sha256, verify_path):
+    command(['node', str(ROOT / 'node_modules/wrangler/bin/wrangler.js'), 'r2', 'object', 'get',
+             backup_key(cloud, task_id, sha256), '--file', str(verify_path), '--remote'], env=backup_env(cloud))
+    with verify_path.open('rb') as file:
+        raw = file.read(MAX_SNAPSHOT_BYTES + 1)
+    require(0 < len(raw) <= MAX_SNAPSHOT_BYTES and hashlib.sha256(raw).hexdigest() == sha256,
+            'ASSETLIBRARY_BACKUP_UNCONFIRMED')
+    return raw
 
 
 def backup(cloud, request, directory):
@@ -50,19 +90,15 @@ def backup(cloud, request, directory):
             require(parsed.scheme == 'https' and parsed.hostname.endswith('.cloudflarestorage.com') and not parsed.username,
                     'ASSETLIBRARY_SNAPSHOT_URL_INVALID')
             with urlopen(Request(url), timeout=60) as response:
-                raw = response.read(64 * 1024 * 1024 + 1)
-            require(0 < len(raw) <= 64 * 1024 * 1024, 'ASSETLIBRARY_SNAPSHOT_LIMIT')
+                raw = response.read(MAX_SNAPSHOT_BYTES + 1)
+            require(0 < len(raw) <= MAX_SNAPSHOT_BYTES, 'ASSETLIBRARY_SNAPSHOT_LIMIT')
             proof = witness(raw)
             path = directory / 'database-snapshot.sql'
             path.write_bytes(raw)
-            key = f"{cloud.config['bucket']}/_sba_backups/{request['taskId']}/{hashlib.sha256(raw).hexdigest()}.sql"
-            env = {**os.environ, 'CLOUDFLARE_ACCOUNT_ID': cloud.config['accountId'], 'WRANGLER_SEND_METRICS': 'false'}
-            command(['node', str(ROOT / 'node_modules/wrangler/bin/wrangler.js'), 'r2', 'object', 'put', key,
-                     '--file', str(path), '--remote'], env=env)
-            verify_path = directory / 'database-snapshot-readback.sql'
-            command(['node', str(ROOT / 'node_modules/wrangler/bin/wrangler.js'), 'r2', 'object', 'get', key,
-                     '--file', str(verify_path), '--remote'], env=env)
-            require(hashlib.sha256(verify_path.read_bytes()).digest() == hashlib.sha256(raw).digest(), 'ASSETLIBRARY_BACKUP_UNCONFIRMED')
+            sha256 = hashlib.sha256(raw).hexdigest()
+            command(['node', str(ROOT / 'node_modules/wrangler/bin/wrangler.js'), 'r2', 'object', 'put',
+                     backup_key(cloud, request['taskId'], sha256), '--file', str(path), '--remote'], env=backup_env(cloud))
+            read_backup(cloud, request['taskId'], sha256, directory / 'database-snapshot-readback.sql')
             return proof
         require(result.get('status') == 'active' and isinstance(result.get('at_bookmark'), str), 'ASSETLIBRARY_BACKUP_UNCONFIRMED')
         body['current_bookmark'] = result['at_bookmark']
@@ -76,7 +112,7 @@ def preserved(cloud, proof):
         for offset in range(0, 100001, 500):
             rows = cloud.query('SELECT ' + ','.join(map(name, entry['columns'])) + ' FROM ' + name(table) +
                                ' ORDER BY rowid LIMIT 500 OFFSET ?', [offset])
-            actual.update(digest([row[c] for c in entry['columns']]) for row in rows)
+            actual.update(row_digests(table, entry['columns'], ([row[c] for c in entry['columns']] for row in rows)))
             if len(rows) < 500:
                 break
         else:

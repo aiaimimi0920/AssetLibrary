@@ -136,9 +136,10 @@ def preflight(cloud, request):
     verify_identity_discovery()
 
 
-def migrate(cloud, output):
+def migrate(cloud, output, *, verify_only=False):
     # 每批须确认所有语句与摘要回执；失败按 unknown 保留现场，不自动重放。
-    cloud.query('CREATE TABLE IF NOT EXISTS assetlibrary_migrations (name TEXT PRIMARY KEY, sha256 TEXT NOT NULL)')
+    if not verify_only:
+        cloud.query('CREATE TABLE IF NOT EXISTS assetlibrary_migrations (name TEXT PRIMARY KEY, sha256 TEXT NOT NULL)')
     applied = {r['name']: r['sha256'] for r in cloud.query('SELECT name,sha256 FROM assetlibrary_migrations')}
     files = sorted((output / 'db').glob('*.sql'))
     require(set(applied) <= {p.name for p in files}, 'ASSETLIBRARY_UNKNOWN_MIGRATION')
@@ -148,6 +149,7 @@ def migrate(cloud, output):
         if path.name in applied:
             require(applied[path.name] == digest, 'ASSETLIBRARY_MIGRATION_CHANGED')
             continue
+        require(not verify_only, 'ASSETLIBRARY_UNAPPLIED_MIGRATION')
         # 当前迁移均为受审阅的无参数 Schema；名称与摘要由固定源码生成。
         sql = data.decode('utf-8') + f"\nINSERT INTO assetlibrary_migrations(name,sha256) VALUES('{path.name}','{digest}');"
         result = cloud.call(f"/d1/database/{cloud.config['database']['id']}/query", 'POST', {'sql': sql, 'params': []})

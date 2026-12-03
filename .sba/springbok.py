@@ -6,8 +6,8 @@ import tempfile
 import time
 from contract import ROOT, Failure, atomic_result, load, require, validate
 from cloudflare import Cloud, build, migrate, preflight, publish, verify, verify_public
-from preservation import backup, preserved, objects
-from repair import preflight_request
+from preservation import backup, preserved, objects, read_backup, witness
+from repair import CUTOVER_BACKUP_DIGEST, CUTOVER_PARENT, CUTOVER_REPAIR, preflight_request
 
 
 def execute(request, cloud_factory=Cloud, output_builder=build):
@@ -28,6 +28,12 @@ def execute(request, cloud_factory=Cloud, output_builder=build):
         temp_root.mkdir(parents=True, exist_ok=True)
         directory = Path(tempfile.mkdtemp(prefix='assetlibrary-sba-', dir=temp_root))
         output = output_builder(directory)
+        cutover = request['action'] == 'repair' and request['context']['repairId'] == CUTOVER_REPAIR
+        if cutover:
+            migrate(cloud, output, verify_only=True)
+            parent = read_backup(cloud, CUTOVER_PARENT, CUTOVER_BACKUP_DIGEST, directory / 'parent-snapshot.sql')
+            preserved(cloud, witness(parent))
+            checks.append({'id': 'parent-backup-preserved', 'passed': True})
         proof = None
         object_proof = None
         if request['action'] in ('update', 'repair'):
@@ -36,7 +42,8 @@ def execute(request, cloud_factory=Cloud, output_builder=build):
             proof = backup(cloud, request, directory)
             checks.append({'id': 'backup-created', 'passed': True})
         mutated = True
-        migrate(cloud, output)
+        if not cutover:
+            migrate(cloud, output)
         if proof is not None:
             preserved(cloud, proof)
             current_objects = objects(cloud)

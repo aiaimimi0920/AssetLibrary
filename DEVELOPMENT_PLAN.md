@@ -1,6 +1,6 @@
 # AssetLibrary：Cloudflare 从零重建开发计划
 
-2026-12-04 本地候选 `0.4.20`：[NAccount 3.5.1 公网接入](docs/NACCOUNT_PUBLIC_CUTOVER.md)。
+2026-12-04 [NAccount 3.5.1 公网接入及 `0.4.21` 部署保全修复](docs/NACCOUNT_PUBLIC_CUTOVER.md)。
 保留原账号的业务归属，切换唯一 issuer 并要求重新登录，不保留旧认证兼容。
 只读公网预检不替代 AssetLibrary 部署后原账号和新版 Loom 的登录验收。
 

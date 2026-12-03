@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "id": "assetlibrary-cloudflare",
   "name": "AssetLibrary",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "entrypoint": "springbok.ps1",
   "runtime": { "runner": "windows-2025", "powershell": "5.1", "python": "3.12", "node": "22" },
   "actions": {
@@ -18,6 +18,12 @@
       "id": "r2-pagination-v041",
       "name": "修复 0.4.1 升级前 R2 分页失败",
       "fromErrorCodes": ["ASSETLIBRARY_CLOUDFLARE_REQUEST_FAILED"],
+      "secretNames": ["CLOUDFLARE_API_TOKEN"]
+    },
+    {
+      "id": "upload-reconcile-witness-v0420",
+      "name": "修复 0.4.20 对上传调度时间的保全误判",
+      "fromErrorCodes": ["ASSETLIBRARY_DATA_PRESERVATION_UNCONFIRMED"],
       "secretNames": ["CLOUDFLARE_API_TOKEN"]
     }
   ],

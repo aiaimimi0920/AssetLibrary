@@ -90,10 +90,14 @@ def validate(request, check_source=True):
             require(current > old and request['sourceSha'] != previous['sourceSha'])
         else:
             require(current == old and request['sourceSha'] == previous['sourceSha'])
-    settings(request['configuration'], request['action'])
     if request['action'] == 'repair':
-        from repair import validate_repair
+        from repair import CUTOVER_REPAIR, validate_repair
+        context = request['context']
+        cutover = isinstance(context, dict) and context.get('repairId') == CUTOVER_REPAIR
+        settings(request['configuration'], 'update' if cutover else 'repair')
         validate_repair(request)
+    else:
+        settings(request['configuration'], request['action'])
     if check_source:
         require(not git('status', '--porcelain') and git('rev-parse', 'HEAD') == request['sourceSha'], 'ASSETLIBRARY_SOURCE_INVALID')
         require(git('remote', 'get-url', 'origin').removesuffix('.git') == 'https://github.com/aiaimimi0920/AssetLibrary', 'ASSETLIBRARY_SOURCE_INVALID')

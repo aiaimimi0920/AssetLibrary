@@ -49,7 +49,22 @@ client 对已登记的 loopback 地址匿名返回 `login_required`。这些都�
   HIGH `GHSA-37g9-w4hg-h9qr`；`pnpm install --frozen-lockfile` 和
   `pnpm audit --audit-level=low` 通过，未放宽 CI 门禁。
 
-## 上线前待办
+## `0.4.20` 未上线与 `0.4.21` 修复
+
+[首次更新任务运行](https://github.com/aiaimimi0920/SpringBok/actions/runs/47162156136)
+已生成并读回原 D1 私有备份，但 `ASSETLIBRARY_DATA_PRESERVATION_UNCONFIRMED` 阻止了新 Worker 上传。
+平台验签回执为 `unknown`，线上仍为 `0.4.19`。只读比对原备份和当前 D1：全部 26 张表行数
+一致，15 张非空表中 14 张的整行摘要一致。14 条上传记录均为 `quarantined`；按上传 ID
+逐列核对，仅下次对账时间 `uploads.reconcile_at` 变动。它由原 Worker 的定时对账通过
+`scheduleCheck` 更新，不改变上传业务状态、revision、对象摘要或审计。16 个迁移摘要均
+与当前版本一致。
+
+`0.4.21` 的部署保全仅允许 `quarantined` 上传的有效调度时间变化；仍比较所有表的其余列、
+旧行数量和外键。修复绑定精确失败任务、运行、请求与结果摘要及原私有备份：检查原线上
+`0.4.19` 和同一 D1/R2，重读原备份并验证原业务行仍在，迁移登记仅做只读校验，再生成独立
+新备份、验证原 R2 业务对象并发布。不会重放原更新、恢复备份、修改 Schema 或兼容旧认证。
+
+## 上线验收
 
 以固定源码发布并对原实例更新，核对备份、保数据及独立 `verify`。真实浏览器须验证登录、
 原私有资源与退出；新版 Loom 的桌面登录和私有 API 另验。若写后状态未知，先核回执和
