@@ -43,6 +43,10 @@ test("公开 Web 静态模块无凭据可读，业务身份仍拒绝伪造与缺
       assert.equal(response.headers.get("referrer-policy"), "same-origin");
       assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
       assert.match(response.headers.get("content-security-policy"), /connect-src 'self'/);
+      assert.match(
+        response.headers.get("content-security-policy"),
+        /form-action 'self' https:\/\/auth\.aiaimimi\.com;/,
+      );
       const content = await response.text();
       assert.ok(content.length > 100);
       const conditional = await f.mf.dispatchFetch(`http://localhost${url}`, {

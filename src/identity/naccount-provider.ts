@@ -1,6 +1,15 @@
-import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from "jose";
+import {
+  createLocalJWKSet,
+  type JSONWebKeySet,
+  type JWTPayload,
+  type JWTVerifyGetKey,
+  type JWTVerifyOptions,
+  jwtVerify,
+} from "jose";
 import { HttpError, principalRef } from "../http";
 import { type NAccountEnv, naccountConfig } from "./naccount-config";
+import { naccountEndpoints } from "./naccount-discovery";
+import { providerJson } from "./naccount-http";
 
 let keys:
   | {
@@ -13,46 +22,7 @@ let keys:
 let loading: { issuer: string; promise: Promise<ReturnType<typeof createLocalJWKSet>> } | undefined;
 let retryAfter: { issuer: string; at: number } | undefined;
 
-/** 固定部署 issuer，不跟随重定向，不记录远端响应或令牌。 */
-export async function providerJson(url: string, init: RequestInit = {}) {
-  const response = await fetch(url, {
-    ...init,
-    redirect: "manual",
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new HttpError(
-      response.status === 401 || response.status === 403 ? 401 : 503,
-      "NACCOUNT_REQUEST_REJECTED",
-    );
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new HttpError(503, "NACCOUNT_RESPONSE_INVALID");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const next = await reader.read();
-      if (next.done) break;
-      size += next.value.length;
-      if (size > 65536) throw new HttpError(503, "NACCOUNT_RESPONSE_INVALID");
-      chunks.push(next.value);
-    }
-  } finally {
-    await reader.cancel();
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
-}
-
-async function verificationKeys(issuer: string, refresh = false) {
+async function verificationKeys(issuer: string, jwksUri: string, refresh = false) {
   // 已缓存的有效 key 不依赖其他请求触发的轮换刷新，远端故障不拖累正常验签。
   if (!refresh && keys?.issuer === issuer && keys.until > Date.now()) return keys.resolve;
   if (loading?.issuer === issuer) return loading.promise;
@@ -70,14 +40,14 @@ async function verificationKeys(issuer: string, refresh = false) {
   const current = {
     issuer,
     promise: Promise.resolve().then(async () => {
-      const jwks = await providerJson(`${issuer}/.well-known/jwks.json`);
+      const jwks = await providerJson(jwksUri);
       if (
         !Array.isArray(jwks.keys) ||
         jwks.keys.length < 1 ||
         jwks.keys.length > 4 ||
         jwks.keys.some(
           (key: Record<string, unknown>) =>
-            key.kty !== "RSA" || key.alg !== "RS256" || key.use !== "sig" || key.d !== undefined,
+            key?.kty !== "RSA" || key.alg !== "RS256" || key.use !== "sig" || key.d !== undefined,
         )
       )
         throw new HttpError(503, "NACCOUNT_KEYS_INVALID");
@@ -85,7 +55,7 @@ async function verificationKeys(issuer: string, refresh = false) {
         issuer,
         until: Date.now() + 300000,
         refreshAfter: Date.now() + 30000,
-        resolve: createLocalJWKSet(jwks as JSONWebKeySet),
+        resolve: createLocalJWKSet(jwks as unknown as JSONWebKeySet),
       };
       retryAfter = undefined;
       return keys.resolve;
@@ -99,51 +69,84 @@ async function verificationKeys(issuer: string, refresh = false) {
   }
 }
 
+async function verifyToken(
+  issuer: string,
+  token: string,
+  claims: JWTVerifyOptions,
+): Promise<JWTPayload & { sub: string; exp: number }> {
+  if (!token || token.length > 8192) throw new HttpError(401, "UNAUTHENTICATED");
+  const { jwks_uri } = await naccountEndpoints(issuer);
+  const resolve: JWTVerifyGetKey = async (header, input) => {
+    if (typeof header?.kid !== "string" || !header.kid || header.kid.length > 128)
+      throw new HttpError(401, "UNAUTHENTICATED");
+    try {
+      return await (await verificationKeys(issuer, jwks_uri))(header, input);
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") throw error;
+      return (await verificationKeys(issuer, jwks_uri, true))(header, input);
+    }
+  };
+  try {
+    const { payload } = await jwtVerify(token, resolve, {
+      ...claims,
+      issuer,
+      algorithms: ["RS256"],
+      requiredClaims: ["sub", "iat", "exp", ...(claims.requiredClaims ?? [])],
+    });
+    const sub = principalRef(payload.sub);
+    const { iat, exp } = payload;
+    if (
+      typeof iat !== "number" ||
+      typeof exp !== "number" ||
+      !Number.isSafeInteger(iat) ||
+      !Number.isSafeInteger(exp) ||
+      iat > Math.floor(Date.now() / 1000) ||
+      exp <= iat
+    )
+      throw new HttpError(401, "UNAUTHENTICATED");
+    return { ...payload, sub, exp };
+  } catch (error) {
+    if (error instanceof HttpError && error.status >= 500) throw error;
+    throw new HttpError(401, "UNAUTHENTICATED");
+  }
+}
+
+export async function validateNAccountLogin(
+  env: NAccountEnv,
+  idToken: string,
+  accessToken: string,
+) {
+  const { issuer, clientId } = naccountConfig(env);
+  const id = await verifyToken(issuer, idToken, { audience: clientId });
+  if (id.azp !== undefined && id.azp !== clientId) throw new HttpError(401, "UNAUTHENTICATED");
+  return validateNAccountToken(env, accessToken, clientId, id.sub);
+}
+
 export async function validateNAccountToken(
   env: NAccountEnv,
   token: string,
-  nativeClientId?: string,
+  clientId: string,
+  expectedPrincipal?: string,
 ) {
-  const { issuer, clientId: webClientId } = naccountConfig(env);
-  const clientId = nativeClientId ?? webClientId;
-  if (typeof token !== "string" || token.length > 8192) throw new HttpError(401, "UNAUTHENTICATED");
-  const options = {
-    issuer,
-    algorithms: ["RS256"],
-    requiredClaims: ["sub", "iat", "exp", "azp", "tokenType", "scope"],
-  };
-  let verified: Awaited<ReturnType<typeof jwtVerify>>;
-  try {
-    try {
-      verified = await jwtVerify(token, await verificationKeys(issuer), options);
-    } catch (error) {
-      if ((error as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") throw error;
-      verified = await jwtVerify(token, await verificationKeys(issuer, true), options);
-    }
-  } catch (error) {
-    if (error instanceof HttpError) throw error;
-    throw new HttpError(401, "UNAUTHENTICATED");
-  }
-  const p = verified.payload;
+  const { issuer } = naccountConfig(env);
+  const p = await verifyToken(issuer, token, { requiredClaims: ["azp", "tokenType", "scope"] });
   if (
     p.azp !== clientId ||
     p.tokenType !== "user" ||
     p.impersonatedBy !== undefined ||
     typeof p.scope !== "string" ||
     !p.scope.split(" ").includes("profile") ||
-    !Number.isSafeInteger(p.iat) ||
-    !Number.isSafeInteger(p.exp) ||
-    (p.iat as number) > Math.floor(Date.now() / 1000) ||
-    (p.exp as number) <= (p.iat as number)
+    (expectedPrincipal !== undefined && p.sub !== expectedPrincipal)
   )
     throw new HttpError(401, "UNAUTHENTICATED");
   // 在线 userinfo 同时验证用户状态/securityVersion；离线签名不能冒充即时撤销检查。
-  const user = await providerJson(`${issuer}/oauth2/v1/userinfo`, {
+  const { userinfo_endpoint } = await naccountEndpoints(issuer);
+  const user = await providerJson(userinfo_endpoint, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (user.authId !== p.sub) throw new HttpError(401, "UNAUTHENTICATED");
+  if (user.sub !== p.sub) throw new HttpError(401, "UNAUTHENTICATED");
   return {
-    principal: principalRef(p.sub),
-    expiresAt: Math.min((p.exp as number) * 1000, Date.now() + 900000),
+    principal: p.sub,
+    expiresAt: Math.min(p.exp * 1000, Date.now() + 900000),
   };
 }

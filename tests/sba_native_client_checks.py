@@ -10,8 +10,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '.sba'))
 import cloudflare
 import contract
-from native_client import LOOM_CLIENT_ID, OFFICIAL_TARGET, OFFICIAL_IDENTITY, native_client_id
+from native_client import LOOM_CLIENT_ID, NACCOUNT_ISSUER, OFFICIAL_TARGET, OFFICIAL_IDENTITY, PRE_CUTOVER_ISSUER, native_client_id
 from reviewers import OFFICIAL_REVIEWER, reviewer_principals
+from sba_identity_fixture import DISCOVERY
 
 config = {**OFFICIAL_TARGET, 'identity': dict(OFFICIAL_IDENTITY),
           'database': {'id': '00000000-0000-4000-8000-000000000001', 'name': 'assetlibrary-db'},
@@ -35,20 +36,32 @@ explicit['identity']['nativeClientId'] = 'explicit-client'
 assert native_client_id(explicit) == 'explicit-client'
 
 previous = {'sourceSha': 'a' * 40, 'applicationVersion': '0.4.5'}
-request = {'action': 'update', 'sourceSha': 'b' * 40, 'applicationVersion': '0.4.6',
-           'previous': previous, 'configuration': config}
+legacy = copy.deepcopy(config)
+legacy['identity']['issuer'] = PRE_CUTOVER_ISSUER
+cutover_original = copy.deepcopy(legacy)
+request = {'action': 'update', 'sourceSha': 'b' * 40, 'applicationVersion': '0.4.20',
+           'previous': previous, 'configuration': legacy}
+for candidate, action in [(legacy, 'deploy'), ({**legacy, 'worker': 'other'}, 'update'),
+                          ({**legacy, 'identity': {**legacy['identity'], 'clientId': 'other'}}, 'verify')]:
+    try:
+        contract.settings(candidate, action)
+        raise AssertionError('legacy configuration allowed outside scoped upgrade')
+    except contract.Failure:
+        pass
+contract.settings(legacy, 'update')
+contract.settings(legacy, 'verify')
 
 
 class Cloud:
     def __init__(self):
-        self.config = copy.deepcopy(config)
+        self.config = copy.deepcopy(legacy)
         self.calls = []
         self.bindings = [
             {'name': 'DB', 'type': 'd1', 'id': config['database']['id']},
             {'name': 'QUARANTINE', 'type': 'r2_bucket', 'bucket_name': config['bucket']},
             {'name': 'NACCOUNT_SESSION_KEY', 'type': 'secret_text'},
         ] + [{'name': name, 'type': 'plain_text', 'text': value} for name, value in {
-            'APP_ORIGIN': config['origin'], 'NACCOUNT_ISSUER': config['identity']['issuer'],
+            'APP_ORIGIN': config['origin'], 'NACCOUNT_ISSUER': PRE_CUTOVER_ISSUER,
             'NACCOUNT_CLIENT_ID': config['identity']['clientId'],
             'RELEASE_SHA': previous['sourceSha'], 'RELEASE_VERSION': previous['applicationVersion'],
         }.items()]
@@ -73,7 +86,6 @@ class Cloud:
         raise AssertionError(path)
 
 
-discovery = {'issuer': config['identity']['issuer'], 'code_challenge_methods_supported': ['S256']}
 with tempfile.TemporaryDirectory(prefix='sba-native-', dir=contract.ROOT.parent.parent / 'linshi') as temp:
     output = Path(temp)
     raw = b'export default {}'
@@ -81,18 +93,27 @@ with tempfile.TemporaryDirectory(prefix='sba-native-', dir=contract.ROOT.parent.
     (output / 'manifest.json').write_text(json.dumps({
         'modules': {}, 'artifacts': {'index.js': hashlib.sha256(raw).hexdigest()}}), encoding='utf-8')
     cloud = Cloud()
-    with patch.object(cloudflare, 'public_json', return_value=discovery):
+    with patch.object(cloudflare, 'public_json', return_value=DISCOVERY) as discovery:
         cloudflare.preflight(cloud, request)
+        discovery.assert_called_once_with(NACCOUNT_ISSUER + '/.well-known/openid-configuration')
     cloudflare.publish(cloud, request, output)
     bindings = {row['name']: row for row in cloud.bindings}
     assert bindings['NACCOUNT_NATIVE_CLIENT_ID']['text'] == LOOM_CLIENT_ID
     assert bindings['NACCOUNT_CLIENT_ID']['text'] == config['identity']['clientId']
+    assert bindings['NACCOUNT_ISSUER']['text'] == NACCOUNT_ISSUER
     assert json.loads(bindings['REVIEWER_PRINCIPALS']['text']) == [OFFICIAL_REVIEWER]
     assert bindings['DB']['id'] == config['database']['id']
     assert bindings['QUARANTINE']['bucket_name'] == config['bucket']
     assert 'SCANNER' not in bindings
     with patch.object(cloudflare, 'verify_public', return_value=[]):
         assert cloudflare.verify(cloud, request) == [{'id': 'deployed-bindings', 'passed': True}]
+        bindings['NACCOUNT_ISSUER']['text'] = PRE_CUTOVER_ISSUER
+        try:
+            cloudflare.verify(cloud, request)
+            raise AssertionError('old deployed issuer accepted')
+        except contract.Failure as error:
+            assert str(error) == 'ASSETLIBRARY_DEPLOYED_BINDINGS_MISMATCH'
+        bindings['NACCOUNT_ISSUER']['text'] = NACCOUNT_ISSUER
         cloud.bindings = [row for row in cloud.bindings if row['name'] != 'NACCOUNT_NATIVE_CLIENT_ID']
         try:
             cloudflare.verify(cloud, request)
@@ -108,14 +129,14 @@ with tempfile.TemporaryDirectory(prefix='sba-native-', dir=contract.ROOT.parent.
         except contract.Failure as error:
             assert str(error) == 'ASSETLIBRARY_DEPLOYED_BINDINGS_MISMATCH'
         bindings['REVIEWER_PRINCIPALS']['text'] = json.dumps([OFFICIAL_REVIEWER])
-    next_request = {**request, 'sourceSha': 'c' * 40, 'applicationVersion': '0.4.7',
+    next_request = {**request, 'sourceSha': 'c' * 40, 'applicationVersion': '0.4.21',
                     'previous': {'sourceSha': request['sourceSha'], 'applicationVersion': request['applicationVersion']}}
-    with patch.object(cloudflare, 'public_json', return_value=discovery):
+    with patch.object(cloudflare, 'public_json', return_value=DISCOVERY):
         cloudflare.preflight(cloud, next_request)
     cloudflare.publish(cloud, next_request, output)
     with patch.object(cloudflare, 'verify_public', return_value=[]):
         cloudflare.verify(cloud, next_request)
-    assert cloud.config == original and request['configuration'] == original
+    assert cloud.config == cutover_original and request['configuration'] == cutover_original
 
 # 已有不同客户端必须写前拒绝；显式配置与同一正式站点的隐式配置规则一致。
 for configured in [None, 'explicit-client']:
@@ -123,7 +144,7 @@ for configured in [None, 'explicit-client']:
     if configured:
         cloud.config['identity']['nativeClientId'] = configured
     cloud.bindings.append({'name': 'NACCOUNT_NATIVE_CLIENT_ID', 'type': 'plain_text', 'text': 'unexpected'})
-    with patch.object(cloudflare, 'public_json', return_value=discovery):
+    with patch.object(cloudflare, 'public_json', return_value=DISCOVERY):
         try:
             cloudflare.preflight(cloud, request)
             raise AssertionError('native client replacement accepted')

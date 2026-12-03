@@ -30,7 +30,9 @@ export async function naccountFixture() {
     available: true,
     calls: [],
     claims,
-    authId: "naccount-user-1",
+    userSub: "naccount-user-1",
+    idClaims: {},
+    metadata: {},
     token: "",
     verifier: "",
   };
@@ -39,6 +41,20 @@ export async function naccountFixture() {
     remote.calls.push(String(url));
     assert.equal(options.redirect, "manual");
     if (!remote.available) return new Response(null, { status: 503 });
+    if (url === `${issuer}/.well-known/openid-configuration`)
+      return Response.json({
+        issuer,
+        authorization_endpoint: `${issuer}/oauth2/v1/authorize`,
+        token_endpoint: `${issuer}/oauth2/v1/token`,
+        userinfo_endpoint: `${issuer}/oauth2/v1/userinfo`,
+        jwks_uri: `${issuer}/.well-known/jwks.json`,
+        revocation_endpoint: `${issuer}/oauth2/v1/revoke`,
+        end_session_endpoint: `${issuer}/oauth2/v1/logout`,
+        code_challenge_methods_supported: ["S256"],
+        token_endpoint_auth_methods_supported: ["none"],
+        id_token_signing_alg_values_supported: ["RS256"],
+        ...remote.metadata,
+      });
     if (url === `${issuer}/.well-known/jwks.json`) {
       await remote.keysGate?.();
       return remote.keysFail ? new Response(null, { status: 503 }) : Response.json({ keys: [jwk] });
@@ -46,17 +62,47 @@ export async function naccountFixture() {
     if (url === `${issuer}/oauth2/v1/token`) {
       await remote.tokenGate?.();
       const body = new URLSearchParams(options.body);
-      assert.equal(body.get("grant_type"), "authorization_code");
       remote.verifier = body.get("code_verifier");
+      assert.match(remote.verifier, /^[0-9a-f]{64}$/);
+      assert.deepEqual(Object.fromEntries(body), {
+        grant_type: "authorization_code",
+        code: "single-code",
+        code_verifier: remote.verifier,
+        client_id: "assetlibrary-client",
+        redirect_uri: `${origin}/auth/callback`,
+      });
+      assert.equal(new Headers(options.headers).get("authorization"), null);
+      assert.equal(
+        new Headers(options.headers).get("content-type"),
+        "application/x-www-form-urlencoded",
+      );
       const now = Math.floor(Date.now() / 1000);
       remote.token = await new SignJWT({ ...claims, iss: issuer, iat: now, exp: now + 600 })
         .setProtectedHeader({ alg: "RS256", kid: jwk.kid })
         .sign(privateKey);
-      return Response.json({ access_token: remote.token, token_type: "Bearer" });
+      remote.idToken = await new SignJWT({
+        iss: issuer,
+        sub: claims.sub,
+        aud: env.NACCOUNT_CLIENT_ID,
+        iat: now,
+        exp: now + 600,
+        ...remote.idClaims,
+      })
+        .setProtectedHeader({ alg: "RS256", kid: jwk.kid })
+        .sign(privateKey);
+      return Response.json({
+        access_token: remote.token,
+        token_type: "Bearer",
+        id_token: remote.omitIdToken ? undefined : remote.idToken,
+      });
     }
     if (url === `${issuer}/oauth2/v1/userinfo`)
       return remote.active
-        ? Response.json({ authId: remote.authId, email: "not-a-principal@example.test" })
+        ? Response.json({
+            sub: remote.userSub,
+            authId: "unused",
+            email: "not-a-principal@example.test",
+          })
         : new Response(null, { status: 401 });
     throw new Error("UNEXPECTED_PROVIDER_REQUEST");
   };
@@ -84,6 +130,11 @@ export async function naccountFixture() {
     assert.equal(response.status, 303);
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
     const url = new URL(response.headers.get("location"));
+    assert.equal(url.origin, issuer);
+    assert.equal(url.pathname, "/oauth2/v1/authorize");
+    assert.equal(url.searchParams.get("scope"), "openid profile");
+    assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+    assert.equal(url.searchParams.has("nonce"), false);
     const flowCookie = response.headers.get("set-cookie").split(";")[0];
     return {
       url,

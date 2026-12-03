@@ -28,6 +28,16 @@ test("Loom 独立客户端使用 NAccount 主体创建并读取三类资源，�
     const list = await f.request("/v1/me/resources", { headers });
     assert.equal((await list.json()).items.length, 3);
     const browser = await f.login();
+    assert.equal(
+      (
+        await f.request("/v1/me", {
+          headers: {
+            Authorization: `Bearer ${await f.issueToken({ azp: "loom-client", iss: "https://naccount-auth.aiaimimi.com" })}`,
+          },
+        })
+      ).status,
+      401,
+    );
     assert.equal((await f.request("/v1/me", browser)).status, 200);
     assert.equal(
       (await f.request("/v1/me", { headers: { Authorization: `Bearer ${await f.issueToken()}` } }))

@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from contract import ROOT, Failure, require, load
-from native_client import native_client_id
+from native_client import NACCOUNT_ISSUER, PRE_CUTOVER_ISSUER, is_official_identity, native_client_id
 from reviewers import reviewer_principals
 from scanner_release import distribution_status, scanner_bindings, verify_release_window, verify_scanner
 from static_assets import upload_static_assets, verify_static_bundle
@@ -65,6 +65,25 @@ def command(args, directory=ROOT, env=None):
     return result.stdout.decode('utf-8')
 
 
+def verify_identity_discovery():
+    discovery = public_json(NACCOUNT_ISSUER + '/.well-known/openid-configuration')
+    endpoints = {
+        'authorization_endpoint': '/oauth2/v1/authorize',
+        'token_endpoint': '/oauth2/v1/token',
+        'userinfo_endpoint': '/oauth2/v1/userinfo',
+        'jwks_uri': '/.well-known/jwks.json',
+        'revocation_endpoint': '/oauth2/v1/revoke',
+        'end_session_endpoint': '/oauth2/v1/logout',
+    }
+    require(isinstance(discovery, dict) and discovery.get('issuer') == NACCOUNT_ISSUER
+            and all(discovery.get(k) == NACCOUNT_ISSUER + path for k, path in endpoints.items())
+            and all(isinstance(discovery.get(k), list) and v in discovery[k] for k, v in (
+                ('code_challenge_methods_supported', 'S256'),
+                ('token_endpoint_auth_methods_supported', 'none'),
+                ('id_token_signing_alg_values_supported', 'RS256'),
+            )), 'ASSETLIBRARY_IDENTITY_CONTRACT_INVALID')
+
+
 def build(directory):
     npm = shutil.which('npm.cmd' if os.name == 'nt' else 'npm')
     require(npm is not None, 'ASSETLIBRARY_TOOLCHAIN_MISSING')
@@ -100,7 +119,11 @@ def preflight(cloud, request):
         require(bindings.get('DB', {}).get('id') == c['database']['id'] and
                 bindings.get('QUARANTINE', {}).get('bucket_name') == c['bucket'], 'ASSETLIBRARY_RESOURCE_REBIND_REJECTED')
         require(bindings.get('NACCOUNT_SESSION_KEY', {}).get('type') == 'secret_text', 'ASSETLIBRARY_SESSION_KEY_MISSING')
-        require(bindings.get('NACCOUNT_ISSUER', {}).get('text') == c['identity']['issuer'] and
+        current_issuer = bindings.get('NACCOUNT_ISSUER', {}).get('text')
+        issuer_matches = current_issuer == NACCOUNT_ISSUER or (
+            request['action'] == 'update' and current_issuer == PRE_CUTOVER_ISSUER
+            and c['identity']['issuer'] == PRE_CUTOVER_ISSUER and is_official_identity(c))
+        require(issuer_matches and
                 bindings.get('NACCOUNT_CLIENT_ID', {}).get('text') == c['identity']['clientId'] and
                 bindings.get('APP_ORIGIN', {}).get('text') == c['origin'], 'ASSETLIBRARY_IDENTITY_REBIND_REJECTED')
         require(bindings.get('NACCOUNT_NATIVE_CLIENT_ID', {}).get('text', '') in
@@ -110,9 +133,7 @@ def preflight(cloud, request):
     domains = cloud.call(f"/r2/buckets/{c['bucket']}/domains/custom")
     require(not domains.get('domains'), 'ASSETLIBRARY_BUCKET_PUBLIC')
     verify_scanner(cloud, activating=True)
-    discovery = public_json(c['identity']['issuer'] + '/.well-known/openid-configuration')
-    require(discovery.get('issuer') == c['identity']['issuer'] and 'S256' in discovery.get('code_challenge_methods_supported', []),
-            'ASSETLIBRARY_IDENTITY_CONTRACT_INVALID')
+    verify_identity_discovery()
 
 
 def migrate(cloud, output):
@@ -142,7 +163,7 @@ def publish(cloud, request, output):
         {'name': 'QUARANTINE', 'type': 'r2_bucket', 'bucket_name': c['bucket']},
         *RATE_LIMIT_BINDINGS,
     ]
-    variables = {'APP_ORIGIN': c['origin'], 'NACCOUNT_ISSUER': c['identity']['issuer'],
+    variables = {'APP_ORIGIN': c['origin'], 'NACCOUNT_ISSUER': NACCOUNT_ISSUER,
                  'NACCOUNT_CLIENT_ID': c['identity']['clientId'], 'REVIEWER_PRINCIPALS': json.dumps(reviewer_principals(c)),
                  'PUBLIC_EDGE_CACHE_SECONDS': '60', 'COVER_EDGE_CACHE_SECONDS': '300',
                  'RELEASE_SHA': request['sourceSha'], 'RELEASE_VERSION': request['applicationVersion']}
@@ -204,6 +225,9 @@ def verify(cloud, request):
             bindings.get('COVER_EDGE_CACHE_SECONDS', {}).get('text') == '300' and
             bindings.get('DB', {}).get('id') == c['database']['id'] and
             bindings.get('QUARANTINE', {}).get('bucket_name') == c['bucket'] and
+            bindings.get('NACCOUNT_ISSUER', {}).get('text') == NACCOUNT_ISSUER and
+            bindings.get('NACCOUNT_CLIENT_ID', {}).get('text') == c['identity']['clientId'] and
+            bindings.get('APP_ORIGIN', {}).get('text') == c['origin'] and
             bindings.get('NACCOUNT_NATIVE_CLIENT_ID', {}).get('text', '') == native_client_id(c) and
             bindings.get('REVIEWER_PRINCIPALS', {}).get('text') == json.dumps(reviewer_principals(c)) and
             bindings.get('NACCOUNT_SESSION_KEY', {}).get('type') == 'secret_text',

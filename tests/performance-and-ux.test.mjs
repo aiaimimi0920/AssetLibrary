@@ -15,6 +15,7 @@ test("构建产物注入 modulepreload 与收敛 ?v= 内容指纹，并启用 1 
 
   assert.match(config._headers, /\/\*\.css\n\s+Cache-Control: public, max-age=31536000, immutable/);
   assert.match(config._headers, /\/\*\.js\n\s+Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(config._headers, /form-action 'self' https:\/\/auth\.aiaimimi\.com;/);
   assert.match(
     config._headers,
     /\/beaver\.svg\n\s+Cache-Control: public, max-age=31536000, immutable/,

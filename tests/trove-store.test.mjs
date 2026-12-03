@@ -231,7 +231,7 @@ test("停止初始化同时放弃排队路由，后到响应不能恢复任务",
 test("退出后立即清空私库和过滤，跳转失败也不保留旧主体视图", async (t) => {
   const app = await store(t, (path) =>
     path === "/auth/logout"
-      ? Response.json({ logoutUrl: "https://account.example/oauth2/v1/logout" })
+      ? Response.json({ logoutUrl: "https://auth.aiaimimi.com/oauth2/v1/logout" })
       : respond()(path),
   );
   await app.ready;
@@ -242,5 +242,5 @@ test("退出后立即清空私库和过滤，跳转失败也不保留旧主体�
   assert.equal(app.element("query").value, "");
   assert.equal(app.element("library").disabled, true);
   assert.equal(app.element("public").attributes.get("aria-pressed"), "true");
-  assert.deepEqual(app.redirects, ["https://account.example/oauth2/v1/logout"]);
+  assert.deepEqual(app.redirects, ["https://auth.aiaimimi.com/oauth2/v1/logout"]);
 });

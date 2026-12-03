@@ -1,5 +1,9 @@
 # AssetLibrary：Cloudflare 从零重建开发计划
 
+2026-12-04 本地候选 `0.4.20`：[NAccount 3.5.1 公网接入](docs/NACCOUNT_PUBLIC_CUTOVER.md)。
+保留原账号的业务归属，切换唯一 issuer 并要求重新登录，不保留旧认证兼容。
+只读公网预检不替代 AssetLibrary 部署后原账号和新版 Loom 的登录验收。
+
 2026-11-23 最新上线增量（`v0.4.16` / `c32f176639fdc3345a5d6e5023f94617270a4be3`）：按用户确认的三方面目标，完成 `miniflare>undici` `7.30.2` 活动依赖安全修复（`pnpm audit --audit-level=low` 零漏洞）、Trove 商店壳层收口、作品展示与应用内容空间（`0013_showcase_spaces.sql`）以及素材细分属性筛选与不含在线支付的真实求购广场（`0014_asset_market_requests.sql`），完整本地回归 433 项（432 通过、0 失败、1 项大包专用联合测试默认跳过）及精确提交 [CI 45048222729](https://github.com/aiaimimi0920/AssetLibrary/actions/runs/45048222729) 通过。随后在 SpringBok 原实例 `dc-b20cc87beb7b44c0aa5c73eec88a7292` 单次保数据升级（任务 `dc-43a91e59bd404fa9bf58a0cc54f83b8d` / 运行 `45048882589` 七项检查通过）并完成平台独立 `verify`（任务 `dc-971814fabbfa4a65a85a0c24ed1751c6` / 运行 `45049115346` 四项通过），正式站点原有 10 条发布、6 条 `#app/loom` 空间聚合及 `#assets` 求购广场已只读核验；游戏商店与社区频道仍保持诚实未开放提示，回执与边界见 [Trove 商店、内容空间与求购广场](docs/TROVE_STORE_AND_SPACES.md#5-0416-发布与生产保数据升级回执)。
 
 2026-10-26 用户要求先提交已认可的测试 HTML，保存为后续开发参考，暂不正式实现。

@@ -29,8 +29,8 @@ test("并发退出只发一次带 CSRF 的请求，失败可由用户重试", as
   assert.equal(api.connected(), true);
   const next = api.logoutSession();
   assert.equal(requests.length, 2);
-  release(Response.json({ logoutUrl: "https://account.test/oauth2/v1/logout" }));
-  assert.equal(await next, "https://account.test/oauth2/v1/logout");
+  release(Response.json({ logoutUrl: "https://auth.aiaimimi.com/oauth2/v1/logout" }));
+  assert.equal(await next, "https://auth.aiaimimi.com/oauth2/v1/logout");
   assert.equal(api.connected(), false);
 });
 
@@ -57,7 +57,7 @@ test("session/退出受停止和身份代际保护，不接受迟到响应", asy
   api.setSession("a".repeat(64));
   const logout = api.logoutSession();
   api.setSession("b".repeat(64));
-  release(Response.json({ logoutUrl: "https://account.test/oauth2/v1/logout" }));
+  release(Response.json({ logoutUrl: "https://auth.aiaimimi.com/oauth2/v1/logout" }));
   await assert.rejects(logout, { name: "AbortError" });
   assert.equal(api.connected(), true);
 });

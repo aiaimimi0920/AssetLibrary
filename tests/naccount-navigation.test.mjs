@@ -31,7 +31,7 @@ test("并发冷启动共享一次 JWKS 读取，不合并在线 userinfo 校验"
   }
 });
 
-test("升级前加密的纯 verifier 事务仍可在五分钟窗口内完成", async () => {
+test("不兼容旧认证：旧格式登录事务和旧 session cookie 都不能继续使用", async () => {
   const f = await naccountFixture();
   try {
     const flow = await f.start();
@@ -44,7 +44,15 @@ test("升级前加密的纯 verifier 事务仍可在五分钟窗口内完成", a
       ["decrypt", "encrypt"],
     );
     const [oldIv, data] = row.verifier.split(".").map((value) => Buffer.from(value, "base64"));
-    const additionalData = new TextEncoder().encode(`login:${row.state_hash}`);
+    const oldContext = new TextEncoder().encode(`login:${row.state_hash}`);
+    const additionalData = new TextEncoder().encode(
+      JSON.stringify([
+        f.env.NACCOUNT_ISSUER,
+        f.env.NACCOUNT_CLIENT_ID,
+        `${f.env.APP_ORIGIN}/auth/callback`,
+        `login:${row.state_hash}`,
+      ]),
+    );
     const decoded = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: oldIv, additionalData },
       key,
@@ -53,7 +61,7 @@ test("升级前加密的纯 verifier 事务仍可在五分钟窗口内完成", a
     const { verifier } = JSON.parse(new TextDecoder().decode(decoded));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const sealed = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv, additionalData },
+      { name: "AES-GCM", iv, additionalData: oldContext },
       key,
       new TextEncoder().encode(verifier),
     );
@@ -65,8 +73,13 @@ test("升级前加密的纯 verifier 事务仍可在五分钟窗口内完成", a
       )
       .run();
     const response = await f.request(flow.path, { cookie: flow.flowCookie });
-    assert.equal(response.headers.get("location"), "https://assetlibrary.test");
-    assert.equal(f.remote.verifier, verifier);
+    assert.match(response.headers.get("location"), /auth=failed$/);
+    assert.ok(!f.remote.calls.some((url) => url.endsWith("/token")));
+    const login = await f.login();
+    const { createHash } = await import("node:crypto");
+    const oldHash = createHash("sha256").update(login.cookie.split("=")[1]).digest("hex");
+    await f.db.prepare("UPDATE auth_sessions SET session_hash = ?").bind(oldHash).run();
+    assert.equal((await f.request("/v1/me", login)).status, 401);
   } finally {
     await f.dispose();
   }

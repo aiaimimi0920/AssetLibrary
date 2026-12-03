@@ -1,4 +1,14 @@
-import type { NAccountEnv } from "./naccount-config";
+import { type NAccountEnv, naccountConfig } from "./naccount-config";
+
+/** 把临时认证状态限定在单一 issuer、client 和已登记回调。 */
+export function authContext(env: NAccountEnv, purpose: string) {
+  const { issuer, clientId, redirectUri } = naccountConfig(env);
+  return JSON.stringify([issuer, clientId, redirectUri, purpose]);
+}
+
+export function sessionHash(env: NAccountEnv, value: string) {
+  return hash(authContext(env, `session-id:${value}`));
+}
 
 export function randomSecret() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>

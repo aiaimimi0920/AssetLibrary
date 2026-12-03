@@ -3,14 +3,26 @@ import {
   cookie,
   cookieHeader,
   flowCookie,
+  logoutCookie,
   type NAccountEnv,
   naccountConfig,
   sameOrigin,
   sessionCookie,
 } from "./naccount-config";
-import { providerJson, validateNAccountToken } from "./naccount-provider";
+import { naccountEndpoints } from "./naccount-discovery";
+import { providerJson } from "./naccount-http";
+import { validateNAccountLogin } from "./naccount-provider";
 import { csrfCheck, naccountIdentity, sessionRecord } from "./naccount-session";
-import { expireAuth, hash, pkce, randomSecret, seal, unseal } from "./session-store";
+import {
+  authContext,
+  expireAuth,
+  hash,
+  pkce,
+  randomSecret,
+  seal,
+  sessionHash,
+  unseal,
+} from "./session-store";
 
 function redirect(location: string, cookies: string[]) {
   const headers = new Headers({
@@ -33,6 +45,7 @@ async function login(request: Request, env: NAccountEnv) {
     (destination !== null && destination !== "workspace")
   )
     throw new HttpError(400, "AUTH_RETURN_REJECTED");
+  const { authorization_endpoint } = await naccountEndpoints(config.issuer);
   await expireAuth(env.DB);
   const currentSession = cookie(request, sessionCookie);
   const browser = currentSession
@@ -56,15 +69,19 @@ async function login(request: Request, env: NAccountEnv) {
       .bind(
         stateHash,
         await hash(browser),
-        await seal(env, JSON.stringify({ verifier, destination }), `login:${stateHash}`),
+        await seal(
+          env,
+          JSON.stringify({ verifier, destination }),
+          authContext(env, `login:${stateHash}`),
+        ),
         Date.now() + 300000,
       )
       .run();
   if (inserted.meta.changes !== 1) throw new HttpError(429, "LOGIN_CAPACITY_EXCEEDED");
-  const url = new URL(`${config.issuer}/oauth2/v1/authorize`);
+  const url = new URL(authorization_endpoint);
   url.search = new URLSearchParams({
     client_id: config.clientId,
-    redirect_uri: `${config.origin}/auth/callback`,
+    redirect_uri: config.redirectUri,
     response_type: "code",
     scope: "openid profile",
     state,
@@ -91,39 +108,44 @@ async function callback(request: Request, env: NAccountEnv) {
   if (!flow) throw new HttpError(400, "AUTH_CALLBACK_REJECTED");
   const clearFlow = cookieHeader(flowCookie, "", 0);
   try {
-    const sealed = await unseal(env, flow.verifier, `login:${stateHash}`);
-    // 已在进行中的旧事务最长五分钟，仍允许其完成；返回地址只接受固定工作台标记。
-    const loginFlow = sealed.startsWith("{")
-      ? JSON.parse(sealed)
-      : { verifier: sealed, destination: null };
+    const loginFlow = JSON.parse(
+      await unseal(env, flow.verifier, authContext(env, `login:${stateHash}`)),
+    );
     if (loginFlow.destination !== null && loginFlow.destination !== "workspace")
       throw new HttpError(400, "AUTH_RETURN_REJECTED");
     const code = params.get("code");
     if (params.has("error") || !code || code.length > 4096 || params.getAll("code").length !== 1)
       throw new HttpError(400, "AUTH_CALLBACK_REJECTED");
-    const result = await providerJson(`${config.issuer}/oauth2/v1/token`, {
+    const { token_endpoint } = await naccountEndpoints(config.issuer);
+    const result = await providerJson(token_endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "authorization_code",
         code,
         code_verifier: loginFlow.verifier,
+        client_id: config.clientId,
+        redirect_uri: config.redirectUri,
       }).toString(),
     });
-    if (result.token_type !== "Bearer" || typeof result.access_token !== "string")
+    if (
+      result.token_type !== "Bearer" ||
+      typeof result.access_token !== "string" ||
+      typeof result.id_token !== "string"
+    )
       throw new HttpError(401, "UNAUTHENTICATED");
-    const identity = await validateNAccountToken(env, result.access_token);
+    const identity = await validateNAccountLogin(env, result.id_token, result.access_token);
     const session = randomSecret();
-    const sessionHash = await hash(session);
+    const hashedSession = await sessionHash(env, session);
     // CSRF 从秘密 cookie 派生，只通过同源 session JSON 返回，不暴露 cookie 本身。
     const csrf = await hash(`csrf:${session}`);
     const created = await env.DB.batch([
       env.DB.prepare(
         "INSERT INTO auth_sessions(session_hash,principal,access_token,csrf_hash,browser_hash,expires_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM auth_transactions WHERE state_hash = ? AND consumed = 1 AND expires_at > ?)",
       ).bind(
-        sessionHash,
+        hashedSession,
         identity.principal,
-        await seal(env, result.access_token, `session:${sessionHash}`),
+        await seal(env, result.access_token, authContext(env, `session:${hashedSession}`)),
         await hash(csrf),
         await hash(browser),
         identity.expiresAt,
@@ -138,7 +160,7 @@ async function callback(request: Request, env: NAccountEnv) {
     const previous = cookie(request, sessionCookie);
     if (previous)
       await env.DB.prepare("DELETE FROM auth_sessions WHERE session_hash = ?")
-        .bind(await hash(previous))
+        .bind(await sessionHash(env, previous))
         .run();
     return redirect(
       loginFlow.destination === "workspace" ? `${config.origin}/workspace` : config.origin,
@@ -159,6 +181,65 @@ async function callback(request: Request, env: NAccountEnv) {
   }
 }
 
+async function logout(request: Request, env: NAccountEnv) {
+  const config = naccountConfig(env);
+  const session = await sessionRecord(request, env);
+  await csrfCheck(request, env, session);
+  const browserHash = await hash(cookie(request, flowCookie));
+  const logoutBrowser = randomSecret();
+  const state = randomSecret();
+  const [, , pending] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM auth_transactions WHERE browser_hash = ?").bind(browserHash),
+    env.DB.prepare("DELETE FROM auth_sessions WHERE session_hash = ? OR browser_hash = ?").bind(
+      session.session_hash,
+      browserHash,
+    ),
+    env.DB.prepare(`INSERT INTO auth_transactions(state_hash,browser_hash,verifier,expires_at)
+    SELECT ?,?,?,? WHERE (SELECT count(*) FROM auth_transactions) < 1000`).bind(
+      await hash(state),
+      await hash(logoutBrowser),
+      authContext(env, "logout"),
+      Date.now() + 300000,
+    ),
+  ]);
+  let logoutUrl: string | null = null;
+  if (pending?.meta.changes === 1) {
+    try {
+      const { end_session_endpoint } = await naccountEndpoints(config.issuer);
+      const url = new URL(end_session_endpoint);
+      url.search = new URLSearchParams({
+        client_id: config.clientId,
+        post_logout_redirect_uri: config.redirectUri,
+        state,
+      }).toString();
+      logoutUrl = url.href;
+    } catch (error) {
+      // 远端中断不应恢复已退出的本地会话。
+      if (!(error instanceof HttpError)) throw error;
+    }
+  }
+  const response = json({ logoutUrl });
+  response.headers.append("Set-Cookie", cookieHeader(sessionCookie, "", 0));
+  response.headers.append("Set-Cookie", cookieHeader(flowCookie, "", 0));
+  response.headers.append(
+    "Set-Cookie",
+    cookieHeader(logoutCookie, logoutUrl ? logoutBrowser : "", logoutUrl ? 300 : 0),
+  );
+  return response;
+}
+
+async function logoutCallback(request: Request, env: NAccountEnv, state: string) {
+  const browser = cookie(request, logoutCookie);
+  if (!browser || !/^[0-9a-f]{64}$/.test(state)) throw new HttpError(400, "AUTH_CALLBACK_REJECTED");
+  const result = await env.DB.prepare(
+    "DELETE FROM auth_transactions WHERE state_hash = ? AND browser_hash = ? AND verifier = ? AND expires_at > ?",
+  )
+    .bind(await hash(state), await hash(browser), authContext(env, "logout"), Date.now())
+    .run();
+  if (result.meta.changes !== 1) throw new HttpError(400, "AUTH_CALLBACK_REJECTED");
+  return redirect(naccountConfig(env).origin, [cookieHeader(logoutCookie, "", 0)]);
+}
+
 export async function authRoutes(request: Request, env: NAccountEnv): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/auth/")) return null;
@@ -170,7 +251,13 @@ export async function authRoutes(request: Request, env: NAccountEnv): Promise<Re
   const config = naccountConfig(env);
   if (url.origin !== config.origin) throw new HttpError(400, "AUTH_ORIGIN_REJECTED");
   if (url.pathname === "/auth/login" && request.method === "POST") return login(request, env);
-  if (url.pathname === "/auth/callback" && request.method === "GET") return callback(request, env);
+  if (url.pathname === "/auth/callback" && request.method === "GET") {
+    const params = url.searchParams;
+    const state = params.get("state");
+    return state && params.size === 1
+      ? logoutCallback(request, env, state)
+      : callback(request, env);
+  }
   if (url.pathname === "/auth/session" && request.method === "GET") {
     try {
       const principal = await naccountIdentity(request, env, false);
@@ -185,26 +272,6 @@ export async function authRoutes(request: Request, env: NAccountEnv): Promise<Re
       throw error;
     }
   }
-  if (url.pathname === "/auth/logout" && request.method === "POST") {
-    const session = await sessionRecord(request, env);
-    await csrfCheck(request, env, session);
-    const browserHash = await hash(cookie(request, flowCookie));
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM auth_transactions WHERE browser_hash = ?").bind(browserHash),
-      env.DB.prepare("DELETE FROM auth_sessions WHERE session_hash = ? OR browser_hash = ?").bind(
-        session.session_hash,
-        browserHash,
-      ),
-    ]);
-    const logout = new URL(`${config.issuer}/oauth2/v1/logout`);
-    logout.search = new URLSearchParams({
-      client_id: config.clientId,
-      post_logout_redirect_uri: config.origin,
-    }).toString();
-    const response = json({ logoutUrl: logout.href });
-    response.headers.append("Set-Cookie", cookieHeader(sessionCookie, "", 0));
-    response.headers.append("Set-Cookie", cookieHeader(flowCookie, "", 0));
-    return response;
-  }
+  if (url.pathname === "/auth/logout" && request.method === "POST") return logout(request, env);
   throw new HttpError(404, "NOT_FOUND");
 }

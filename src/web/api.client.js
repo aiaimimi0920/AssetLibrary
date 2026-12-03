@@ -63,10 +63,11 @@ export function logoutSession() {
       method: "POST",
       headers: { "X-AssetLibrary-CSRF": sessionCsrf },
     });
-    const url = new URL(result.logoutUrl);
-    if (url.protocol !== "https:" || url.pathname !== "/oauth2/v1/logout")
-      throw new Error("INVALID_LOGOUT_URL");
     setCredential("");
+    if (result.logoutUrl === null) return "/";
+    const url = new URL(result.logoutUrl);
+    if (url.origin !== "https://auth.aiaimimi.com" || url.pathname !== "/oauth2/v1/logout")
+      throw new Error("INVALID_LOGOUT_URL");
     return url.href;
   })().finally(() => {
     logoutJob = null;

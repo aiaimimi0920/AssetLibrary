@@ -15,9 +15,10 @@ import springbok
 import repair
 import static_assets
 import base64
+from sba_identity_fixture import DISCOVERY
 
 config = {'accountId': 'a' * 32, 'worker': 'assetlibrary-test', 'origin': 'https://assetlibrary.test',
-          'identity': {'issuer': 'https://naccount-auth.aiaimimi.com', 'clientId': 'assetlibrary-client'},
+          'identity': {'issuer': 'https://auth.aiaimimi.com', 'clientId': 'assetlibrary-client'},
           'database': {'id': '00000000-0000-4000-8000-000000000001', 'name': 'assetlibrary-db'},
           'bucket': 'assetlibrary-objects', 'scannerService': '', 'reviewers': []}
 request = {'schemaVersion': 3, 'taskId': 'dc-' + 'b' * 32, 'action': 'deploy',
@@ -116,8 +117,7 @@ class FakeCloud:
         return self.tables
 
 
-discovery = {'issuer': config['identity']['issuer'], 'code_challenge_methods_supported': ['S256']}
-with patch.object(cloudflare, 'public_json', return_value=discovery):
+with patch.object(cloudflare, 'public_json', return_value=DISCOVERY):
     cloudflare.preflight(FakeCloud(), request)
     for field, value in [('existing', {}), ('tables', [{'name': 'existing'}]), ('public', True),
                          ('domains', [{'hostname': 'assetlibrary.test', 'service': 'someone-else'}])]:
@@ -127,6 +127,17 @@ with patch.object(cloudflare, 'public_json', return_value=discovery):
             cloudflare.preflight(fake, request)
             raise AssertionError('unsafe target accepted')
         except contract.Failure:
+            assert all(method == 'GET' for _, method, _ in fake.calls)
+for field, value in [('token_endpoint_auth_methods_supported', ['client_secret_basic']),
+                     ('issuer', 'https://account.aiaimimi.com'),
+                     ('jwks_uri', 'https://account.aiaimimi.com/.well-known/jwks.json')]:
+    with patch.object(cloudflare, 'public_json', return_value={**DISCOVERY, field: value}):
+        fake = FakeCloud()
+        try:
+            cloudflare.preflight(fake, request)
+            raise AssertionError('unsafe discovery accepted')
+        except contract.Failure as error:
+            assert str(error) == 'ASSETLIBRARY_IDENTITY_CONTRACT_INVALID'
             assert all(method == 'GET' for _, method, _ in fake.calls)
 
 scratch = contract.ROOT.parent.parent / 'linshi'

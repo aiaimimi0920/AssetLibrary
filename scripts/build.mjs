@@ -14,7 +14,7 @@ const wranglerRequire = createRequire(
 const blake3 = wranglerRequire("blake3-wasm");
 
 const STATIC_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://naccount-auth.aiaimimi.com; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://auth.aiaimimi.com; frame-ancestors 'none'";
 
 const STATIC_HEADERS_TEXT = [
   "/*",

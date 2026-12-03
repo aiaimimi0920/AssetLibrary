@@ -26,6 +26,7 @@ export function naccountConfig(env: NAccountEnv) {
       issuer: issuer.origin,
       origin: origin.origin,
       clientId: env.NACCOUNT_CLIENT_ID as string,
+      redirectUri: `${origin.origin}/auth/callback`,
     };
   } catch {
     throw new HttpError(503, "IDENTITY_NOT_CONFIGURED");
@@ -39,6 +40,7 @@ export function sameOrigin(request: Request, env: NAccountEnv) {
 
 export const sessionCookie = "__Host-assetlibrary-session";
 export const flowCookie = "__Host-assetlibrary-login";
+export const logoutCookie = "__Host-assetlibrary-logout";
 export function cookie(request: Request, name: string) {
   const values = (request.headers.get("Cookie") ?? "")
     .split(";")

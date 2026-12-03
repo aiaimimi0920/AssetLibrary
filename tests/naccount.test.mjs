@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { naccountFixture } from "./naccount-fixture.mjs";
 
-test("NAccount PKCE 登录使用真实 authId 合同、加密会话和一次性 state", async () => {
+test("NAccount PKCE 登录验证 ID Token 和 UserInfo sub，使用加密会话和一次性 state", async () => {
   const f = await naccountFixture();
   try {
     const login = await f.login();
@@ -77,7 +77,7 @@ test("拒绝其他客户端、服务令牌、冒充身份和不匹配的 userinf
       if (before === undefined) delete f.remote.claims[key];
       else f.remote.claims[key] = before;
     }
-    f.remote.authId = "different-user";
+    f.remote.userSub = "different-user";
     const flow = await f.start();
     assert.match(
       (await f.request(flow.path, { cookie: flow.flowCookie })).headers.get("location"),
@@ -106,13 +106,33 @@ test("账号撤销即时拒绝且失效会话不复活，服务中断失败关�
   }
 });
 
-test("退出删除服务端会话，旧 cookie、旧 Bearer 和过期事务不能恢复身份", async () => {
+test("退出删除服务端会话，SSO state 绑定浏览器且只能使用一次", async () => {
   const f = await naccountFixture();
   try {
     const login = await f.login();
     const result = await f.request("/auth/logout", { ...login, method: "POST" });
     assert.equal(result.status, 200);
-    assert.match((await result.json()).logoutUrl, /\/oauth2\/v1\/logout\?/);
+    const url = new URL((await result.json()).logoutUrl);
+    assert.equal(url.origin, f.env.NACCOUNT_ISSUER);
+    assert.equal(url.pathname, "/oauth2/v1/logout");
+    assert.equal(
+      url.searchParams.get("post_logout_redirect_uri"),
+      `${f.env.APP_ORIGIN}/auth/callback`,
+    );
+    const logoutCookie = result.headers
+      .getSetCookie()
+      .find((v) => v.startsWith("__Host-assetlibrary-logout="))
+      .split(";")[0];
+    const path = `/auth/callback?state=${url.searchParams.get("state")}`;
+    assert.equal((await f.request(path)).status, 400);
+    assert.equal(
+      (await f.request(`/auth/callback?state=${"0".repeat(64)}`, { cookie: logoutCookie })).status,
+      400,
+    );
+    const returned = await f.request(path, { cookie: logoutCookie });
+    assert.equal(returned.headers.get("location"), f.env.APP_ORIGIN);
+    assert.match(returned.headers.get("set-cookie"), /Max-Age=0/);
+    assert.equal((await f.request(path, { cookie: logoutCookie })).status, 400);
     assert.match(result.headers.get("set-cookie"), /Max-Age=0/);
     assert.equal((await f.request("/v1/me", login)).status, 401);
     assert.equal(
@@ -133,7 +153,7 @@ test("跨标签页的新 cookie 不能被旧页面的 CSRF 身份读取", async 
   try {
     const first = await f.login();
     f.remote.claims.sub = "naccount-user-2";
-    f.remote.authId = "naccount-user-2";
+    f.remote.userSub = "naccount-user-2";
     const second = await f.login();
     assert.equal(
       (await f.request("/v1/me", { cookie: second.cookie, csrf: first.csrf })).status,

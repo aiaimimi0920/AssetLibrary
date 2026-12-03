@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 from urllib.parse import urlsplit
+from native_client import NACCOUNT_ISSUER, PRE_CUTOVER_ISSUER, is_official_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -27,7 +28,7 @@ def version(value):
     return tuple(map(int, value.split('.')))
 
 
-def settings(value):
+def settings(value, action='deploy'):
     require(isinstance(value, dict) and set(value) == {
         'accountId', 'worker', 'origin', 'identity', 'reviewers', 'scannerService', 'database', 'bucket'})
     require(re.fullmatch(r'[a-f0-9]{32}', str(value['accountId'])))
@@ -41,7 +42,10 @@ def settings(value):
             and not origin.fragment and not origin.username and not origin.port)
     require(value['origin'] == f'https://{origin.hostname}')
     require(set(value['identity']) in ({'issuer', 'clientId'}, {'issuer', 'clientId', 'nativeClientId'}))
-    require(value['identity']['issuer'] == 'https://naccount-auth.aiaimimi.com')
+    # SpringBok 更新保留原实例 configuration；仅允许此已登记站点迁移真实绑定。
+    issuer = value['identity']['issuer']
+    require(issuer == NACCOUNT_ISSUER or
+            (action in ('update', 'verify') and issuer == PRE_CUTOVER_ISSUER and is_official_identity(value)))
     require(re.fullmatch(r'[A-Za-z0-9_-]{1,128}', str(value['identity']['clientId'])))
     if 'nativeClientId' in value['identity']:
         require(isinstance(value['identity']['nativeClientId'], str) and
@@ -86,7 +90,7 @@ def validate(request, check_source=True):
             require(current > old and request['sourceSha'] != previous['sourceSha'])
         else:
             require(current == old and request['sourceSha'] == previous['sourceSha'])
-    settings(request['configuration'])
+    settings(request['configuration'], request['action'])
     if request['action'] == 'repair':
         from repair import validate_repair
         validate_repair(request)

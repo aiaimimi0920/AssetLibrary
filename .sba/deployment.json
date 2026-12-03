@@ -14,7 +14,7 @@
   "defaults": {
     "worker": "",
     "origin": "",
-    "identity": { "issuer": "https://naccount-auth.aiaimimi.com", "clientId": "" },
+    "identity": { "issuer": "https://auth.aiaimimi.com", "clientId": "" },
     "reviewers": [],
     "scannerService": ""
   },

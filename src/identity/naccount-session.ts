@@ -7,7 +7,7 @@ import {
   sessionCookie,
 } from "./naccount-config";
 import { validateNAccountToken } from "./naccount-provider";
-import { hash, unseal } from "./session-store";
+import { authContext, hash, sessionHash, unseal } from "./session-store";
 
 export interface Session {
   session_hash: string;
@@ -23,7 +23,7 @@ export async function sessionRecord(request: Request, env: NAccountEnv) {
   const row = await env.DB.prepare(
     "SELECT * FROM auth_sessions WHERE session_hash = ? AND expires_at > ?",
   )
-    .bind(await hash(value), Date.now())
+    .bind(await sessionHash(env, value), Date.now())
     .first<Session>();
   if (!row) throw new HttpError(401, "UNAUTHENTICATED");
   return row;
@@ -46,12 +46,16 @@ export async function naccountIdentity(request: Request, env: NAccountEnv, bindP
       throw new HttpError(401, "UNAUTHENTICATED");
     return (await validateNAccountToken(env, authorization.slice(7), clientId)).principal;
   }
+  const { clientId } = naccountConfig(env);
   const session = await sessionRecord(request, env);
   if (bindPage) await csrfCheck(request, env, session);
   try {
-    const token = await unseal(env, session.access_token, `session:${session.session_hash}`);
-    const identity = await validateNAccountToken(env, token);
-    if (identity.principal !== session.principal) throw new HttpError(401, "UNAUTHENTICATED");
+    const token = await unseal(
+      env,
+      session.access_token,
+      authContext(env, `session:${session.session_hash}`),
+    );
+    const identity = await validateNAccountToken(env, token, clientId, session.principal);
     return identity.principal;
   } catch (error) {
     if (error instanceof HttpError && error.status === 401)
