@@ -12,6 +12,8 @@ import {
 } from "../traffic/cache";
 import { downloadContent, publicPackageContent } from "./content";
 import { changeGrant, downloadAuthority, readGrant } from "./grants";
+import { officialLoomFramework, officialLoomMcpRuntime } from "./loom-frameworks";
+import { listLoomPackageCandidates } from "./loom-packages";
 import { listPublications, publicCover, publicDetail } from "./queries";
 import { issueTicket } from "./tickets";
 
@@ -34,6 +36,15 @@ export async function catalogRoutes(
 ) {
   const url = new URL(request.url);
   if (url.pathname !== "/v1/catalog" && !url.pathname.startsWith("/v1/catalog/")) return null;
+  if (url.pathname === "/v1/catalog/loom-packages" && request.method === "GET") {
+    return listLoomPackageCandidates(env.DB, url, deploymentAdmission(env));
+  }
+  if (url.pathname.startsWith("/v1/catalog/loom-frameworks/")) {
+    return officialLoomFramework(request, url, env.QUARANTINE);
+  }
+  if (url.pathname.startsWith("/v1/catalog/loom-mcp-runtimes/")) {
+    return officialLoomMcpRuntime(request, url, env.QUARANTINE);
+  }
   const publicTtl = parseEdgeTtl(env.PUBLIC_EDGE_CACHE_SECONDS, 300);
   if (url.pathname === "/v1/catalog") {
     if (!["GET", "HEAD"].includes(request.method)) return null;

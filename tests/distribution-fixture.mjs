@@ -49,6 +49,7 @@ async function compileCore() {
       "distribution/content",
       "distribution/grants",
       "distribution/queries",
+      "distribution/official-loom-arts",
       "distribution/stream",
       "operations/events",
       "scanner/deployment",

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { artZip } from "../scripts/art-package-zip.mjs";
+import { coreModules } from "./distribution-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 function sha256Hex(bytes) {
@@ -16,6 +18,7 @@ function buildArtZip({
   publisherId = "neuro.official",
   publisherName = "Neuro Official",
   framework = "cloud_api",
+  signatureMarker = false,
 } = {}) {
   const manifest = {
     id,
@@ -28,6 +31,7 @@ function buildArtZip({
       packageSecurity: {
         version,
         publisher: { id: publisherId, name: publisherName },
+        ...(signatureMarker ? { signature: "test-marker-not-a-verified-signature" } : {}),
       },
     },
   };
@@ -83,6 +87,78 @@ async function publishLoomZip(f, bytes, kind, { principal = "user:alice", key, r
   });
   return { status: response.status, body: await response.json() };
 }
+
+test("官方 Art 标识只匹配审核记录中的资源、完整身份和摘要", async (t) => {
+  const f = await fixture();
+  t.after(() => f.dispose());
+  const bytes = buildArtZip({ signatureMarker: true });
+  const reviewed = await publishLoomZip(f, bytes, "art");
+  const nextBytes = buildArtZip({ signatureMarker: true, version: "2.0.0" });
+  const sameBytesElsewhere = await publishLoomZip(f, nextBytes, "art", { principal: "user:bob" });
+  const next = await publishLoomZip(f, nextBytes, "art");
+  assert.equal(reviewed.status, 201);
+  assert.equal(sameBytesElsewhere.status, 201);
+  assert.equal(next.status, 201);
+  assert.notEqual(sameBytesElsewhere.body.resourceId, reviewed.body.resourceId);
+  assert.equal(next.body.resourceId, reviewed.body.resourceId);
+  const current = next.body;
+  assert.equal(current.loomPackage.signed, true);
+
+  const url = new URL("https://assetlibrary.example/v1/catalog?kind=art");
+  const defaultCatalog = await f.request("GET", `${url.pathname}${url.search}`, undefined, {
+    token: null,
+  });
+  assert.equal(defaultCatalog.status, 200);
+  assert.ok(defaultCatalog.body.items.length > 0);
+  assert.ok(defaultCatalog.body.items.every((item) => item.official === undefined));
+
+  const core = await coreModules();
+  const approved = {
+    resourceId: current.resourceId,
+    qualifiedId: current.loomPackage.qualifiedId,
+    sha256: current.sha256,
+  };
+  assert.equal(sameBytesElsewhere.body.sha256, approved.sha256);
+  const otherResource = { ...approved, resourceId: sameBytesElsewhere.body.resourceId };
+  const originalDigest = { ...approved, sha256: sha256Hex(bytes) };
+  const entries = [
+    [approved, true],
+    [otherResource, undefined],
+    [originalDigest, undefined],
+    [{ ...approved, qualifiedId: "neuro.official/other" }, undefined],
+  ];
+  for (const [approval, expected] of entries) {
+    const releases = core.officialLoomArtReleases([approval]);
+    const catalog = await core.listPublications(f.db, url, undefined, null, f.bucket, releases);
+    const { items } = await catalog.json();
+    const row = items.find((item) => item.id === current.publicationId);
+    assert.ok(row);
+    assert.equal(row.official, expected);
+    if (expected) {
+      const copy = items.find((item) => item.id === sameBytesElsewhere.body.publicationId);
+      assert.ok(copy);
+      assert.equal(copy.official, undefined);
+    }
+    const detail = await core.publicDetail(f.db, current.publicationId, null, f.bucket, releases);
+    assert.equal((await detail.json()).official, expected);
+  }
+  assert.equal(core.officialLoomArtReleases([approved, approved]).size, 0);
+  assert.equal(
+    core.officialLoomArtReleases([approved, { ...approved, sha256: "invalid" }]).size,
+    0,
+  );
+
+  const unlisted = await f.request("POST", `/v1/publications/${current.publicationId}/unlist`, {
+    revision: 1,
+  });
+  assert.equal(unlisted.status, 200);
+  const releases = core.officialLoomArtReleases([approved]);
+  const catalog = await core.listPublications(f.db, url, undefined, null, f.bucket, releases);
+  assert.ok((await catalog.json()).items.every((item) => item.official === undefined));
+  await assert.rejects(core.publicDetail(f.db, current.publicationId, null, f.bucket, releases), {
+    message: "NOT_FOUND",
+  });
+});
 
 test("POST /v1/loom/publish 一步发布 Art 与 MCP、支持幂等重放、同资源版本演进、latest=1 与公开流式下载", async () => {
   const f = await fixture();
@@ -174,6 +250,117 @@ test("POST /v1/loom/publish 一步发布 Art 与 MCP、支持幂等重放、同�
       `http://localhost/v1/catalog/${pub2.body.publicationId}/package`,
     );
     assert.equal(afterUnlist.status, 404);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("按包身份查找：精确种类、旧绑定和下架门禁、历史元数据回填", async () => {
+  const f = await fixture();
+  const path = "/v1/catalog/loom-packages";
+  const find = (args) => f.request("GET", `${path}?${args}`, undefined, { token: null });
+  const artQuery = "kind=art&qualifiedId=neuro.official%2Fecho-note";
+  try {
+    const first = await publishLoomZip(f, buildArtZip(), "art");
+    const second = await publishLoomZip(
+      f,
+      buildArtZip({ version: "2.0.0", name: "Renamed Art" }),
+      "art",
+    );
+    const lookalike = await publishLoomZip(
+      f,
+      buildArtZip({ publisherId: "other.publisher", name: "Renamed Art" }),
+      "art",
+    );
+    const mcp = await publishLoomZip(f, buildMcpZip({ id: "echo-note" }), "mcp");
+    const capability = await publishLoomZip(
+      f,
+      artZip([
+        {
+          path: "capability.manifest.json",
+          bytes: Buffer.from(
+            JSON.stringify({
+              kind: "capability",
+              id: "echo-note",
+              version: "3.0.0",
+              publisher: { id: "neuro.official" },
+            }),
+          ),
+        },
+        { path: "runtime/fixture.txt", bytes: Buffer.from("catalog metadata fixture") },
+      ]),
+      "capability",
+    );
+    for (const published of [first, second, lookalike, mcp, capability]) {
+      assert.equal(published.status, 201, JSON.stringify(published.body));
+    }
+
+    const result = await find(`${artQuery}&limit=1`);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "no-store");
+    const items = [...result.body.items];
+    if (result.body.nextAfter) {
+      const next = await find(`${artQuery}&limit=1&after=${result.body.nextAfter}`);
+      assert.equal(next.status, 200);
+      assert.equal(next.body.nextAfter, null);
+      items.push(...next.body.items);
+    }
+    assert.deepEqual(
+      items.map((item) => item.id),
+      [second.body.publicationId],
+    );
+    assert.equal(items[0].loomPackage.version, "2.0.0");
+    assert.equal(items[0].sha256, second.body.sha256);
+    assert.deepEqual(
+      (await find(artQuery.replace("kind=art", "kind=mcp"))).body.items.map((item) => item.id),
+      [mcp.body.publicationId],
+    );
+    assert.deepEqual(
+      (await find(artQuery.replace("kind=art", "kind=capability"))).body.items.map(
+        (item) => item.id,
+      ),
+      [capability.body.publicationId],
+    );
+    assert.deepEqual((await find(artQuery.replace("echo-note", "Echo-note"))).body.items, []);
+
+    for (const malformed of [
+      "kind=art",
+      `${artQuery}&qualifiedId=another%2Fart`,
+      `${artQuery}&kind=mcp`,
+      `${artQuery}&q=Renamed`,
+      `${artQuery}&limit=51`,
+      "kind=application&qualifiedId=neuro.official%2Fecho-note",
+      "kind=art&qualifiedId=neuro.official%2F..",
+    ]) {
+      assert.equal((await find(malformed)).status, 400, malformed);
+    }
+
+    // 模拟 0016 之前发布的版本：包字节不变，只缺索引行。查找不尝试读 R2 回填。
+    await f.db
+      .prepare("DELETE FROM loom_package_metadata WHERE version_id = ?")
+      .bind(second.body.versionId)
+      .run();
+    assert.deepEqual((await find(artQuery)).body.items, []);
+    const migration = await readFile(
+      new URL("../db/0017_backfill_loom_package_metadata.sql", import.meta.url),
+      "utf8",
+    );
+    await f.db.prepare(migration).run();
+    await f.db.prepare(migration).run();
+    assert.deepEqual(
+      (await find(artQuery)).body.items.map((item) => item.id),
+      [second.body.publicationId],
+    );
+
+    const removed = await f.request(
+      "POST",
+      `/v1/publications/${second.body.publicationId}/unlist`,
+      {
+        revision: 1,
+      },
+    );
+    assert.equal(removed.status, 200);
+    assert.deepEqual((await find(artQuery)).body.items, []);
   } finally {
     await f.dispose();
   }

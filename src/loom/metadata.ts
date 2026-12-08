@@ -50,6 +50,14 @@ export function scanResultLoomMetadata(
   }
 }
 
+export function parseLoomMetadataJson(raw: string): LoomPackageMetadata | null {
+  try {
+    return parseMetadataRecord(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
 export async function hasLoomMetadataSchema(db: D1Database): Promise<boolean> {
   const row = await db
     .prepare(
@@ -108,12 +116,9 @@ export async function attachLoomMetadata(
         .bind(...missing.map((row) => row.version_id))
         .all<{ version_id: string; metadata_json: string }>();
       for (const item of stored.results) {
-        try {
-          const parsed = parseMetadataRecord(JSON.parse(item.metadata_json));
-          if (parsed) resolved.set(item.version_id, parsed);
-        } catch {
-          // 忽略损坏缓存项并在有对象存储时重新解析。
-        }
+        // 忽略损坏缓存项并在有对象存储时重新解析。
+        const parsed = parseLoomMetadataJson(item.metadata_json);
+        if (parsed) resolved.set(item.version_id, parsed);
       }
     } catch {
       return resolved;

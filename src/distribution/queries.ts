@@ -1,5 +1,5 @@
 import { HttpError, json } from "../http";
-import { attachLoomMetadata } from "../loom/metadata";
+import { attachLoomMetadata, type LoomPackageMetadata } from "../loom/metadata";
 import { pageInput, uuid } from "../page";
 import {
   isDistributable,
@@ -13,6 +13,7 @@ import { coverStreamResponse, effectiveVersionSpaceSql } from "../spaces/catalog
 import { withOptionalSchemas } from "../spaces/optional-schemas";
 import { ifNoneMatch, notModified, publicCacheHeader } from "../traffic/cache";
 import { catalogAssetFilters, catalogSection, catalogSpace } from "./catalog-sections";
+import { approvedLoomArts, isOfficialLoomArt } from "./official-loom-arts";
 
 /** 扫描失效记录也占扫描预算；nextAfter 指向最后扫描项，不漏过后续有效项。 */
 export async function listPublications(
@@ -21,6 +22,7 @@ export async function listPublications(
   actor?: string,
   release?: ScannerRelease | null,
   bucket?: R2Bucket,
+  officialArts: ReadonlySet<string> = approvedLoomArts,
 ) {
   const resourceId = url.searchParams.get("resourceId");
   if (
@@ -110,7 +112,9 @@ export async function listPublications(
     const distributable = scanned.filter((row) => isDistributable(row, release));
     const loomMap = await attachLoomMetadata(db, bucket, distributable);
     return json({
-      items: distributable.map((row) => publicationView(row, loomMap.get(row.version_id) ?? null)),
+      items: distributable.map((row) =>
+        catalogView(row, loomMap.get(row.version_id) ?? null, officialArts),
+      ),
       nextAfter: result.results.length > limit ? (scanned.at(-1)?.id ?? null) : null,
     });
   });
@@ -121,11 +125,23 @@ export async function publicDetail(
   id: string,
   release?: ScannerRelease | null,
   bucket?: R2Bucket,
+  officialArts: ReadonlySet<string> = approvedLoomArts,
 ) {
   const row = await loadPublication(db, id);
   if (!isDistributable(row, release)) throw new HttpError(404, "NOT_FOUND");
   const loomMap = await attachLoomMetadata(db, bucket, [row]);
-  return json(publicationView(row, loomMap.get(row.version_id) ?? null));
+  return json(catalogView(row, loomMap.get(row.version_id) ?? null, officialArts));
+}
+
+function catalogView(
+  row: PublicationRow,
+  meta: LoomPackageMetadata | null,
+  officialArts: ReadonlySet<string>,
+) {
+  const view = publicationView(row, meta);
+  return isOfficialLoomArt(officialArts, row, view.loomPackage ?? null)
+    ? { ...view, official: true }
+    : view;
 }
 
 export async function publicCover(

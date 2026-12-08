@@ -12,7 +12,19 @@ function packageBytes(kind, label) {
   const files = [{ path: "runtime/version.txt", bytes: Buffer.from(label) }];
   if (kind !== "art") return softwareBytes(kind, { files });
   return artZip([
-    { path: "manifest.json", bytes: Buffer.from('{"execution":{"type":"framework_art"}}') },
+    {
+      path: "manifest.json",
+      bytes: Buffer.from(
+        JSON.stringify({
+          id: "update-art",
+          execution: { type: "framework_art" },
+          metadata: {
+            art: { qualifiedId: "test.publisher/update-art" },
+            packageSecurity: { publisher: { id: "test.publisher" }, version: label },
+          },
+        }),
+      ),
+    },
     { path: "art.runtime.json", bytes: Buffer.from('{"protocolVersion":"loom.art.runtime.v1"}') },
     ...files,
   ]);
@@ -54,6 +66,29 @@ for (const kind of ["art", "capability", "mcp", "application"])
       const first = await publish(f, id, kind, "1.0.0");
       const second = await publish(f, id, kind, "1.1.0");
       assert.notEqual(first.sha256, second.sha256);
+      if (kind === "art") {
+        const path = "/v1/catalog/loom-packages?kind=art&qualifiedId=test.publisher%2Fupdate-art";
+        const lookup = (after = "") =>
+          f.request("GET", `${path}&limit=1${after}`, undefined, { token: null });
+        const page = await lookup();
+        assert.equal(page.status, 200);
+        assert.equal(page.body.items.length, 1);
+        assert.ok(page.body.nextAfter);
+        const next = await lookup(`&after=${page.body.nextAfter}`);
+        assert.equal(next.status, 200);
+        assert.equal(next.body.items.length, 1);
+        assert.equal(next.body.nextAfter, null);
+        const found = [...page.body.items, ...next.body.items].sort((a, b) =>
+          a.label.localeCompare(b.label),
+        );
+        assert.deepEqual(
+          found.map(({ id, loomPackage }) => [id, loomPackage.version]),
+          [
+            [first.id, "1.0.0"],
+            [second.id, "1.1.0"],
+          ],
+        );
+      }
       const bob = { principal: "user:bob" };
       const list = (suffix = "") =>
         f.request("GET", `/v1/me/library?resourceId=${id}${suffix}`, undefined, bob);

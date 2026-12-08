@@ -1,5 +1,6 @@
 import { hasAssetMarketSchema } from "../assets/taxonomy";
 import { HttpError, json } from "../http";
+import { hasLoomMetadataSchema, scanResultLoomMetadata } from "../loom/metadata";
 import { admittedScan, type ScannerRelease } from "../scanner/deployment";
 import { hasShowcaseSchema } from "../spaces/catalog";
 import { currentSnapshotFor, loadVersion } from "../versions/records";
@@ -38,7 +39,13 @@ export async function publishVersion(
   const publication = crypto.randomUUID();
   const operation = crypto.randomUUID();
   const now = Date.now();
-  const results = await db.batch<PublicationRow>([
+  const loom = version.inspection_result
+    ? scanResultLoomMetadata({
+        inspection_policy: version.inspection_policy,
+        scan_result: version.inspection_result,
+      })
+    : null;
+  const statements = [
     db
       .prepare(`INSERT INTO publications
       (id, version_id, version_revision, scan_result, state, revision, created_at, updated_at, last_operation)
@@ -71,8 +78,20 @@ export async function publishVersion(
       .prepare(`INSERT INTO publication_events(operation_id, publication_id, actor, action, revision, created_at)
       SELECT ?, id, ?, 'published', revision, ? FROM publications WHERE last_operation = ?`)
       .bind(operation, actor, now, operation),
+  ];
+  if (loom?.qualifiedId && (await hasLoomMetadataSchema(db))) {
+    statements.push(
+      db
+        .prepare(`INSERT INTO loom_package_metadata(version_id, qualified_id, metadata_json, updated_at)
+          SELECT version_id, ?, ?, ? FROM publications WHERE id = ? AND last_operation = ?
+          ON CONFLICT(version_id) DO NOTHING`)
+        .bind(loom.qualifiedId, JSON.stringify(loom), now, publication, operation),
+    );
+  }
+  statements.push(
     db.prepare(`${publicationSelectFor(showcase, assetMarket)} WHERE p.version_id = ?`).bind(id),
-  ]);
+  );
+  const results = await db.batch<PublicationRow>(statements);
   const row = results.at(-1)?.results[0];
   if (!row) throw new HttpError(409, "VERSION_BINDING_CHANGED");
   if (row.state !== "published") throw new HttpError(409, "PUBLICATION_STATE_CONFLICT");
