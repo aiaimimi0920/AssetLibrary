@@ -3,8 +3,82 @@ export function notice(message, tone = "info") {
   element("notice").textContent = message;
   element("notice").dataset.tone = tone;
 }
+
+const factLabels = [
+  ["title", "标题"],
+  ["kind", "类型"],
+  ["state", "状态"],
+  ["active", "目录读生效"],
+  ["label", "版本标签"],
+  ["revision", "修订号"],
+  ["resourceRevision", "资源修订号"],
+  ["owner", "所有者"],
+  ["principal", "目标主体"],
+  ["space", "适用空间"],
+  ["size", "字节大小"],
+  ["inspectionPolicy", "检查策略"],
+  ["bindingCurrent", "绑定有效"],
+  ["publicationEligible", "可请求发布"],
+  ["scanStatus", "扫描标记"],
+  ["sha256", "SHA-256"],
+  ["id", "记录 ID"],
+  ["versionId", "版本 ID"],
+  ["resourceId", "资源 ID"],
+];
+
+function formatFactValue(val) {
+  if (typeof val === "boolean") return val ? "是 (true)" : "否 (false)";
+  return String(val);
+}
+
 export function facts(id, value) {
-  element(id).textContent = JSON.stringify(value, null, 2);
+  const target = element(id);
+  if (!value || typeof value !== "object") {
+    target.replaceChildren?.();
+    target.textContent = String(value ?? "");
+    if (target.dataset) target.dataset.mode = "empty";
+    return;
+  }
+  const rawJson = JSON.stringify(value, null, 2);
+  const probe = typeof document !== "undefined" ? document.createElement?.("div") : null;
+  if (
+    !probe ||
+    typeof probe.append !== "function" ||
+    typeof target.replaceChildren !== "function"
+  ) {
+    target.textContent = rawJson;
+    return;
+  }
+  target.textContent = "";
+  if (target.dataset) target.dataset.mode = "structured";
+  const entries = [];
+  if (!Array.isArray(value)) {
+    for (const [key, label] of factLabels) {
+      if (value[key] !== undefined && value[key] !== null && typeof value[key] !== "object") {
+        entries.push([label, formatFactValue(value[key])]);
+      }
+    }
+    if (value.profile?.space) entries.push(["展示空间", String(value.profile.space)]);
+    if (value.assetAttributes?.category && value.assetAttributes.category !== "general") {
+      entries.push(["素材分类", String(value.assetAttributes.category)]);
+    }
+  }
+  const children = [];
+  if (entries.length) {
+    const grid = text("div", "", "fact-grid");
+    for (const [k, v] of entries) {
+      const cell = text("div", "", "fact-item");
+      cell.append(text("span", k, "fact-key"), text("strong", v, "fact-val"));
+      grid.append(cell);
+    }
+    children.push(grid);
+  }
+  const drawer = text("details", "", "fact-raw");
+  if (!entries.length) drawer.open = true;
+  drawer.append(text("summary", "查看原始记录 JSON"), text("pre", rawJson, "fact-raw-pre"));
+  children.push(drawer);
+  target.replaceChildren();
+  target.append(...children);
 }
 
 /** 只恢复因临时禁用而丢失的焦点；用户已移到其他控件时不抢回焦点。 */
@@ -24,8 +98,10 @@ export function text(tag, value, className = "") {
 export function action(label, handler, className = "", protectedAction = true) {
   const button = text("button", label, className);
   button.type = "button";
-  if (protectedAction) button.dataset.protected = "";
-  else button.dataset.public = "";
+  if (button.dataset) {
+    if (protectedAction) button.dataset.protected = "";
+    else button.dataset.public = "";
+  }
   button.addEventListener("click", handler);
   return button;
 }
@@ -34,12 +110,13 @@ export function resources(state, select) {
   container.replaceChildren();
   if (!state.resources.length) container.append(text("p", "没有可读的活动资源。", "muted"));
   for (const resource of state.resources) {
+    const kindText = resource.kind ? resource.kind.toUpperCase() : "RESOURCE";
     const button = action(
-      `${resource.title} · ${resource.kind} · ${resource.owner === state.principal ? "owner" : "只读成员"}`,
+      `${resource.title} · ${kindText} · ${resource.owner === state.principal ? "OWNER" : "只读成员"}`,
       () => select(resource.id),
       "resource-row",
     );
-    button.setAttribute("aria-current", String(resource.id === state.resource?.id));
+    button.setAttribute?.("aria-current", String(resource.id === state.resource?.id));
     container.append(button);
   }
 }
@@ -47,8 +124,9 @@ export function resources(state, select) {
 export function workspace(state, handlers) {
   const resource = state.resource;
   const owned = resource?.owner === state.principal;
+  const kindText = resource?.kind ? resource.kind.toUpperCase() : "RESOURCE";
   element("resource-state").textContent = resource
-    ? `${resource.title} · ${resource.kind} · revision ${resource.revision}`
+    ? `${resource.title} · ${kindText} · rev ${resource.revision}`
     : "未选择";
   facts("resource-detail", resource ?? "请选择左侧资源。");
   const uploadSelect = element("version-upload");
@@ -68,6 +146,10 @@ export function workspace(state, handlers) {
   if (!state.uploads.length) element("uploads").append(text("p", "尚无上传。", "muted"));
   for (const upload of state.uploads) {
     const row = text("div", "", "row");
+    if (row.dataset) {
+      row.dataset.tone =
+        upload.state === "quarantined" ? "ready" : upload.state === "pending" ? "warn" : "danger";
+    }
     row.append(text("p", `${upload.id} · ${upload.state}`, "status"));
     row.append(text("p", `${upload.size} bytes · SHA-256 ${upload.sha256}`, "muted"));
     if (state.inspections[upload.id])
@@ -90,6 +172,11 @@ export function workspace(state, handlers) {
     element("versions").append(text("p", "尚无版本；创建前必须有当前 passed 检查。", "muted"));
   for (const version of state.versions) {
     const row = text("div", "", "row");
+    const hasBlockers =
+      Array.isArray(version.publicationBlockers) && version.publicationBlockers.length > 0;
+    if (row.dataset) {
+      row.dataset.tone = version.state === "withdrawn" ? "danger" : hasBlockers ? "warn" : "ready";
+    }
     row.append(
       text("p", `${version.label} · ${version.state} · revision ${version.revision}`, "status"),
     );
@@ -97,9 +184,7 @@ export function workspace(state, handlers) {
     row.append(
       text(
         "p",
-        version.publicationBlockers.length
-          ? `当前发布阻断：${version.publicationBlockers.join(" / ")}`
-          : "无发布阻断",
+        hasBlockers ? `当前发布阻断：${version.publicationBlockers.join(" / ")}` : "无发布阻断",
         "muted",
       ),
     );
@@ -108,7 +193,7 @@ export function workspace(state, handlers) {
     if (version.state !== "withdrawn")
       toolbar.append(action("撤回版本", () => handlers.withdraw(version), "danger"));
     if (version.state === "approved")
-      toolbar.append(action("请求发布", () => handlers.publish(version)));
+      toolbar.append(action("请求发布", () => handlers.publish(version), "primary"));
     if (version.publication)
       toolbar.append(
         action(`管理发布 · ${version.publication.state}`, () =>
@@ -126,6 +211,7 @@ export function reviewQueue(state, select) {
   element("reviews-state").textContent = state.reviewStatus;
   for (const version of state.reviews) {
     const row = text("div", "", "row");
+    if (row.dataset) row.dataset.tone = version.bindingCurrent ? "ready" : "warn";
     row.append(text("p", `${version.snapshot.title} · ${version.label}`, "status"));
     row.append(text("p", `提交者：${version.owner} · 版本 ID：${version.id}`, "muted"));
     row.append(
@@ -135,7 +221,7 @@ export function reviewQueue(state, select) {
         "muted",
       ),
     );
-    row.append(action("查看并审核", () => select(version.id)));
+    row.append(action("查看并审核", () => select(version.id), "primary"));
     container.append(row);
   }
 }
@@ -150,7 +236,7 @@ export function clearView(state) {
   element("review-id").value = "";
   element("review-reason").value = "";
   element("package-file").value = "";
-  element("review-detail").textContent = "尚未读取版本。";
+  facts("review-detail", "尚未读取版本。");
 }
 
 export async function confirmWithdrawal() {

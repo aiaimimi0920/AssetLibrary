@@ -4,7 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>AssetLibrary · Neuro</title>
+    <link rel="icon" type="image/svg+xml" href="/beaver.svg">
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/workspace.css">
     <link rel="modulepreload" href="/api.client.js">
     <link rel="modulepreload" href="/render.client.js">
     <link rel="modulepreload" href="/resource.client.js">
@@ -16,268 +18,398 @@
     <link rel="modulepreload" href="/resume-download.client.js">
     <script type="module" src="/app.client.js"></script>
   </head>
-  <body>
-    <header>
-      <strong><span class="brand">Neuro /</span> AssetLibrary</strong>
-      <a href="/">← 资产商店</a><span id="session-state">未连接身份</span>
+  <body class="workspace-body">
+    <header class="wb-topbar">
+      <div class="wb-brand">
+        <span class="wb-brand-icon"><img src="/beaver.svg" width="24" height="24" alt=""></span>
+        <strong><span class="brand">Trove · Neuro</span> · 创作者与审核工作台</strong>
+      </div>
+      <div class="wb-topbar-actions">
+        <a class="wb-back-store" href="/">← 返回商店</a>
+        <span id="session-state">未连接身份</span>
+      </div>
     </header>
     <div class="shell">
-      <aside>
-        <p class="kicker">01 / 私有工作区</p>
-        <h1>资源库</h1>
-        <p class="muted">Art、Capability、MCP 与应用包的上传、版本审核和授权分发。业务包未进行病毒扫描。</p>
-        <form id="naccount-login" action="/auth/login?returnTo=workspace" method="post" hidden>
-          <button class="primary" type="submit">使用 NAccount 登录</button>
-        </form>
-        <form id="identity-form">
-          <label for="credential">外部身份 Bearer JWT</label>
-          <input
-            id="credential"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
+      <aside class="wb-sidebar">
+        <div class="wb-rail-section wb-identity-card">
+          <p class="kicker">身份连接 · 由此开始</p>
+          <h1>资源库工作台</h1>
+          <p class="muted">Art、Capability、MCP 与应用包的上传、版本审核和授权分发。业务包未进行病毒扫描。</p>
+          <form id="naccount-login" action="/auth/login?returnTo=workspace" method="post" hidden>
+            <button class="primary wb-full-btn" type="submit">使用 NAccount 登录</button>
+          </form>
+          <form id="identity-form">
+            <label for="credential">外部身份 Bearer JWT</label>
+            <input
+              id="credential"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
             required
             maxlength="8192"
-          >
-          <button type="submit">连接身份</button>
-        </form>
-        <button id="disconnect" type="button">清除身份与当前视图</button>
-        <p id="identity-note" class="muted">凭据仅在本页内存中使用；不保存到浏览器存储，不提供模拟登录。</p>
-        <nav class="section-links" aria-label="工作区章节">
-          <a href="#resource-heading">上传与版本</a>
-          <a href="#review-heading">独立审核待办</a>
-          <a href="#distribution-heading">分发目录与资源库</a>
-          <a href="#publication-heading">发布与下载授权</a>
-        </nav>
-        <div class="toolbar">
-          <h2>我的资源</h2>
-          <button id="refresh-resources" data-protected type="button" disabled>刷新</button>
+            >
+            <button class="primary wb-full-btn" type="submit">连接身份</button>
+          </form>
+          <button id="disconnect" class="wb-full-btn" type="button">清除身份与当前视图</button>
+          <p id="identity-note" class="muted">凭据仅在本页内存中使用；不保存到浏览器存储，不提供模拟登录。</p>
         </div>
-        <nav id="resources" class="rows" aria-label="资源列表">
-          <p class="muted">连接身份后读取真实目录。</p>
+        <nav class="section-links wb-step-nav" aria-label="工作区章节">
+          <a href="#resource-heading"><span>01</span> 资源与展示配置</a>
+          <a href="#pipeline-heading"><span>02</span> 包体上传与版本</a>
+          <a href="#review-heading"><span>03</span> 独立审核待办</a>
+          <a href="#distribution-heading"><span>04</span> 公开目录与私库</a>
+          <a href="#publication-heading"><span>05</span> 发布与下载授权</a>
         </nav>
-        <button id="more-resources" data-protected type="button" disabled>下一页资源</button>
+        <div class="wb-rail-section wb-resource-deck">
+          <div class="heading">
+            <h2>我的资源</h2>
+            <button id="refresh-resources" data-protected type="button" disabled>刷新</button>
+          </div>
+          <nav id="resources" class="rows" aria-label="资源列表">
+            <p class="muted">连接身份后读取真实目录。</p>
+          </nav>
+          <button id="more-resources" class="wb-full-btn" data-protected type="button" disabled>下一页资源</button>
+        </div>
       </aside>
       <main>
-        <div class="heading">
-          <div>
-            <p class="kicker">02 / RESOURCE WORKBENCH</p>
-            <h2>私有资源工作台</h2>
+        <div class="wb-page-head">
+          <div class="heading">
+            <div>
+              <p class="kicker">创作者工作台</p>
+              <h2>私有资源与发布流水线</h2>
+            </div>
+            <button id="stop" class="danger" type="button" disabled>停止当前请求</button>
           </div>
-          <button id="stop" type="button" disabled>停止当前请求</button>
+          <p id="notice" role="status" aria-live="polite">
+            登录后开始。业务包允许未扫描发布。
+          </p>
+          <form id="create-form" class="wb-create-bar">
+            <label for="new-kind">资源类型
+              <select id="new-kind">
+                <option value="art">Art 素材</option>
+                <option value="capability">Capability</option>
+                <option value="application">应用包</option>
+                <option value="mcp">MCP</option>
+              </select>
+            </label>
+            <label class="wb-create-title" for="new-title">新资源标题
+              <input id="new-title" maxlength="200" required placeholder="例如：像素地牢光影包 / 图像去背景节点">
+            </label>
+            <button class="primary" data-protected type="submit" disabled>创建资源</button>
+          </form>
         </div>
-        <p id="notice" role="status" aria-live="polite">
-          登录后开始。业务包允许未扫描发布。
-        </p>
-        <form id="create-form" class="toolbar">
-          <label for="new-kind">资源类型</label>
-          <select id="new-kind">
-            <option value="art">Art 素材</option>
-            <option value="capability">Capability</option>
-            <option value="application">应用包</option>
-            <option value="mcp">MCP</option>
-          </select>
-          <label for="new-title">新资源标题</label>
-          <input id="new-title" maxlength="200" required placeholder="例如：角色动作素材">
-          <button class="primary" data-protected type="submit" disabled>创建资源</button>
-        </form>
-        <section aria-labelledby="resource-heading">
-          <div class="toolbar">
-            <h3 id="resource-heading">当前资源</h3>
-            <span id="resource-state" class="muted">未选择</span>
+
+        <section class="wb-stage" aria-labelledby="resource-heading">
+          <div class="wb-stage-header">
+            <div>
+              <p class="kicker">第一步 · 资源与展示</p>
+              <h3 id="resource-heading">当前资源与商店展示配置</h3>
+            </div>
+            <span id="resource-state" class="wb-state-pill">未选择</span>
           </div>
-          <pre id="resource-detail" class="facts">请选择左侧资源。</pre>
-          <h4>资源管理（仅 owner）</h4>
-          <form id="resource-edit-form" class="toolbar">
-            <label for="resource-title">资源标题</label><input id="resource-title" maxlength="200" required disabled>
-            <button id="resource-save" data-protected type="submit" disabled>保存标题</button>
-          </form>
-          <button id="resource-close" class="danger" data-protected type="button" disabled>关闭资源（保留历史）</button>
-          <h4>作品展示与内容空间（仅 owner）</h4>
-          <form id="resource-profile-form">
-            <div class="toolbar">
-              <label for="resource-space">适用内容空间</label>
-              <select id="resource-space" disabled>
-                <option value="general">跨应用通用</option>
-                <option value="loom">Loom 内容空间</option>
-                <option value="otter">Otter 内容空间</option>
-                <option value="framelab">FrameLab 内容空间</option>
-              </select>
-            </div>
-            <label for="resource-summary">一句话简介（最多 160 字）</label>
-            <input id="resource-summary" maxlength="160" placeholder="例如：把源图色彩风格迁移到参考图色调" disabled>
-            <label for="resource-detail-text">详细介绍（最多 2000 字）</label>
-            <textarea id="resource-detail-text" maxlength="2000" rows="3" placeholder="适用环境、输入输出、依赖或使用说明…" disabled></textarea>
-            <button id="resource-profile-save" data-protected type="submit" disabled>保存展示与空间设置</button>
-          </form>
-          <form id="resource-cover-form">
-            <p id="resource-cover-state" class="muted">尚未设置封面（商店将显示类型图示占位）。仅支持不超过 1 MiB 的静态 RGBA8 PNG。</p>
-            <input id="resource-cover-file" type="file" accept=".png,image/png" required disabled>
-            <div class="toolbar">
-              <button id="resource-cover-save" data-protected type="submit" disabled>上传静态 PNG 封面</button>
-              <button id="resource-cover-clear" class="danger" data-protected type="button" disabled>清除封面</button>
-            </div>
-          </form>
-          <h4>素材细分属性（仅 owner）</h4>
-          <form id="resource-attributes-form">
-            <div class="toolbar">
-              <label for="resource-asset-category">素材分类</label>
-              <select id="resource-asset-category" disabled>
-                <option value="general">未细分／通用</option>
-                <option value="models">3D 与场景</option>
-                <option value="images">2D 与 UI</option>
-                <option value="materials">材质与贴图</option>
-                <option value="audio">声音与音乐</option>
-                <option value="effects">特效与动画</option>
-                <option value="templates">代码与模板</option>
-              </select>
-              <label for="resource-asset-style">视觉风格</label>
-              <select id="resource-asset-style" disabled>
-                <option value="general">通用风格</option>
-                <option value="pixel">像素</option>
-                <option value="lowpoly">低多边形</option>
-                <option value="realistic">写实</option>
-                <option value="stylized">风格化</option>
-                <option value="handdrawn">手绘</option>
-              </select>
-              <label for="resource-asset-license">许可范围</label>
-              <select id="resource-asset-license" disabled>
-                <option value="unspecified">以包内说明为准</option>
-                <option value="commercial">允许商业创作</option>
-                <option value="personal">仅限个人／非商用</option>
-                <option value="open_source">开源许可</option>
-              </select>
-            </div>
-            <label for="resource-asset-formats">文件格式标签（逗号分隔，最多 4 项：PNG, SVG, ASEPRITE, GLB, FBX, BLEND, SHADER, WAV, OGG, LUT, GDSCRIPT, ZIP）</label>
-            <input id="resource-asset-formats" maxlength="40" placeholder="例如：PNG, GLB" disabled>
-            <button id="resource-attributes-save" data-protected type="submit" disabled>保存素材细分属性</button>
-          </form>
-          <p class="muted">改名、展示设置、封面更新、目录权限变更和关闭都会改变资源 revision，使既有版本绑定失效。请在上传审核前设置好展示信息与目录权限；Loom 原生包策略若指定空间须选择 Loom 内容空间。</p>
-          <form id="member-read-form" class="toolbar">
-            <label for="member-principal">目录读成员 PrincipalRef</label><input id="member-principal" maxlength="200" required disabled>
-            <button data-protected type="submit" disabled>查询目录读权限</button>
-          </form>
-          <pre id="member-detail" class="facts">输入主体并查询目录读权限；此权限不允许上传、审核或下载包体。</pre>
-          <div class="toolbar">
-            <button id="member-grant" data-protected type="button" disabled>授予目录读权限</button>
-            <button id="member-revoke" class="danger" data-protected type="button" disabled>撤销目录读权限</button>
+          <details class="wb-callout">
+            <summary><span aria-hidden="true">△</span> 修改标题、展示资料或目录权限会递增资源 revision（展开说明）</summary>
+            <p>revision 递增会使既有版本绑定失效，请在上传包体与提交审核前配置好展示资料；Loom 原生包策略若指定空间须选择 Loom 内容空间。</p>
+          </details>
+
+          <div class="wb-grid-2">
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>资源事实与基础管理（仅 owner）</h4>
+              </div>
+              <div id="resource-detail" class="facts">请选择左侧资源。</div>
+              <form id="resource-edit-form" class="toolbar wb-compact-bar">
+                <label class="sr-only" for="resource-title">资源标题</label>
+                <input id="resource-title" maxlength="200" required disabled placeholder="选择资源后可修改标题">
+                <button id="resource-save" data-protected type="submit" disabled>保存标题</button>
+              </form>
+              <div class="toolbar">
+                <button id="resource-close" class="danger" data-protected type="button" disabled>关闭资源（保留历史）</button>
+              </div>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>目录读成员权限（仅目录可见，不含下载）</h4>
+              </div>
+              <form id="member-read-form" class="toolbar wb-compact-bar">
+                <label class="sr-only" for="member-principal">目录读成员 PrincipalRef</label>
+                <input id="member-principal" maxlength="200" required disabled placeholder="输入成员 PrincipalRef 查询">
+                <button data-protected type="submit" disabled>查询目录读权限</button>
+              </form>
+              <div id="member-detail" class="facts">输入主体并查询目录读权限；此权限不允许上传、审核或下载包体。</div>
+              <div class="toolbar">
+                <button id="member-grant" data-protected type="button" disabled>授予目录读权限</button>
+                <button id="member-revoke" class="danger" data-protected type="button" disabled>撤销目录读权限</button>
+              </div>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>作品展示与内容空间（仅 owner）</h4>
+              </div>
+              <form id="resource-profile-form" class="wb-stack">
+                <label for="resource-space">适用内容空间
+                  <select id="resource-space" disabled>
+                    <option value="general">跨应用通用</option>
+                    <option value="loom">Loom 内容空间</option>
+                    <option value="otter">Otter 内容空间</option>
+                    <option value="framelab">FrameLab 内容空间</option>
+                  </select>
+                </label>
+                <label for="resource-summary">一句话简介（最多 160 字）
+                  <input id="resource-summary" maxlength="160" placeholder="例如：把源图色彩风格迁移到参考图色调" disabled>
+                </label>
+                <label for="resource-detail-text">详细介绍（最多 2000 字）
+                  <textarea id="resource-detail-text" maxlength="2000" rows="3" placeholder="适用环境、输入输出、依赖或使用说明…" disabled></textarea>
+                </label>
+                <button id="resource-profile-save" class="primary" data-protected type="submit" disabled>保存展示与空间设置</button>
+              </form>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>静态 PNG 封面与素材细分属性（仅 owner）</h4>
+              </div>
+              <form id="resource-cover-form" class="wb-stack wb-divider-block">
+                <p id="resource-cover-state" class="muted">尚未设置封面（商店将显示类型图示占位）。仅支持不超过 1 MiB 的静态 RGBA8 PNG。</p>
+                <input id="resource-cover-file" type="file" accept=".png,image/png" required disabled>
+                <div class="toolbar">
+                  <button id="resource-cover-save" data-protected type="submit" disabled>上传静态 PNG 封面</button>
+                  <button id="resource-cover-clear" class="danger" data-protected type="button" disabled>清除封面</button>
+                </div>
+              </form>
+              <form id="resource-attributes-form" class="wb-stack">
+                <div class="wb-field-grid">
+                  <label for="resource-asset-category">素材分类
+                    <select id="resource-asset-category" disabled>
+                      <option value="general">未细分／通用</option>
+                      <option value="models">3D 与场景</option>
+                      <option value="images">2D 与 UI</option>
+                      <option value="materials">材质与贴图</option>
+                      <option value="audio">声音与音乐</option>
+                      <option value="effects">特效与动画</option>
+                      <option value="templates">代码与模板</option>
+                    </select>
+                  </label>
+                  <label for="resource-asset-style">视觉风格
+                    <select id="resource-asset-style" disabled>
+                      <option value="general">通用风格</option>
+                      <option value="pixel">像素</option>
+                      <option value="lowpoly">低多边形</option>
+                      <option value="realistic">写实</option>
+                      <option value="stylized">风格化</option>
+                      <option value="handdrawn">手绘</option>
+                    </select>
+                  </label>
+                  <label for="resource-asset-license">许可范围
+                    <select id="resource-asset-license" disabled>
+                      <option value="unspecified">以包内说明为准</option>
+                      <option value="commercial">允许商业创作</option>
+                      <option value="personal">仅限个人／非商用</option>
+                      <option value="open_source">开源许可</option>
+                    </select>
+                  </label>
+                </div>
+                <label for="resource-asset-formats">文件格式标签（逗号分隔，最多 4 项：PNG, SVG, ASEPRITE, GLB, FBX, BLEND, SHADER, WAV, OGG, LUT, GDSCRIPT, ZIP）
+                  <input id="resource-asset-formats" maxlength="40" placeholder="例如：PNG, GLB" disabled>
+                </label>
+                <button id="resource-attributes-save" data-protected type="submit" disabled>保存素材细分属性</button>
+              </form>
+            </article>
           </div>
-          <form id="upload-form">
-            <label id="package-label" for="package-file">请选择资源后上传匹配类型的 ZIP。</label>
-            <input id="package-file" type="file" accept=".zip,application/zip" required>
-            <div class="toolbar">
-              <label for="inspection-policy">检查策略</label>
-              <select id="inspection-policy">
-                <option value="art-zip-clamav-v1">格式 + ClamAV 内容检查</option>
-                <option value="art-zip-manifest-v1">仅格式检查（不可发布）</option>
-              </select>
-              <button data-protected type="submit" disabled>上传并申请检查</button>
+
+          <div id="pipeline-heading" class="wb-stage-header wb-substage">
+            <div>
+              <p class="kicker">第二步 · 上传与版本</p>
+              <h3>包体隔离上传、格式检查与不可变版本</h3>
             </div>
-          </form>
+            <button id="refresh-workspace" data-protected type="button" disabled>刷新当前资源</button>
+          </div>
+          <div class="wb-grid-2">
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>上传 ZIP 与检查队列</h4>
+              </div>
+              <form id="upload-form" class="wb-stack">
+                <label id="package-label" for="package-file">请选择资源后上传匹配类型的 ZIP。</label>
+                <input id="package-file" type="file" accept=".zip,application/zip" required>
+                <div class="toolbar">
+                  <label for="inspection-policy">检查策略</label>
+                  <select id="inspection-policy">
+                    <option value="art-zip-clamav-v1">格式 + ClamAV 内容检查</option>
+                    <option value="art-zip-manifest-v1">仅格式检查（不可发布）</option>
+                  </select>
+                  <button class="primary" data-protected type="submit" disabled>上传并申请检查</button>
+                </div>
+              </form>
+              <p class="muted">
+                Art 使用 pack:art，Capability / 应用包使用 pack:software 生成带 manifest 的受限包；检查由后台定时任务执行，停止请求不等于服务器取消上传，请在列表中显式取消。
+              </p>
+              <div id="uploads" class="rows"></div>
+              <button id="more-uploads" data-protected type="button" disabled>下一页上传</button>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>不可变版本快照与发布申请</h4>
+              </div>
+              <form id="version-form" class="wb-stack">
+                <div class="wb-field-grid">
+                  <label for="version-upload">待绑定隔离上传（服务器验证 passed）
+                    <select id="version-upload" required></select>
+                  </label>
+                  <label for="version-label">不可变版本标签
+                    <input
+                      id="version-label"
+                      required
+                      maxlength="64"
+                      pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}"
+                      placeholder="v1.0.0"
+                    >
+                  </label>
+                </div>
+                <button class="primary" data-protected type="submit" disabled>创建待审核版本</button>
+              </form>
+              <div id="versions" class="rows"></div>
+              <button id="more-versions" data-protected type="button" disabled>下一页版本</button>
+            </article>
+          </div>
+        </section>
+
+        <section class="wb-stage" aria-labelledby="review-heading">
+          <div class="wb-stage-header">
+            <div>
+              <p class="kicker">第三步 · 独立审核</p>
+              <h3 id="review-heading">独立审核待办与决定记录</h3>
+            </div>
+            <button id="refresh-reviews" data-protected type="button" disabled>读取审核待办</button>
+          </div>
           <p class="muted">
-            Art 使用 pack:art，Capability / 应用包使用 pack:software 生成带 manifest 的受限包；资源库封装不等于宿主安装格式或签名验证。
-            检查由后台定时任务执行；失败不会降级为格式通过。停止请求不等于服务器取消上传，请在列表中显式取消。
+            配置名单中的审核者可直接读取他人的待审核版本，也可按版本 ID 查看。owner 不能自审；切换身份会清空本页数据。
           </p>
-          <div class="toolbar">
-            <h3>上传与检查</h3>
-            <button id="refresh-workspace" data-protected type="button" disabled>
-              刷新当前资源
-            </button>
+          <div class="wb-grid-2">
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>待办队列</h4>
+              </div>
+              <p id="reviews-state" class="muted" role="status">尚未读取审核待办。</p>
+              <div id="reviews" class="rows"></div>
+              <button id="more-reviews" data-protected type="button" disabled>下一页审核待办</button>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>版本审查与决定提交</h4>
+              </div>
+              <form id="read-version-form" class="toolbar wb-compact-bar">
+                <label class="sr-only" for="review-id">版本 ID</label>
+                <input id="review-id" required maxlength="36" placeholder="输入或从左侧选择版本 UUID">
+                <button data-protected type="submit" disabled>读取版本</button>
+              </form>
+              <div id="review-detail" class="facts">尚未读取版本。</div>
+              <form id="review-form" class="wb-stack">
+                <label for="review-decision">审核决定
+                  <select id="review-decision">
+                    <option value="approved">批准（Approved）</option>
+                    <option value="rejected">拒绝（Rejected）</option>
+                  </select>
+                </label>
+                <label for="review-reason">审核说明（最多 500 字）
+                  <textarea id="review-reason" required maxlength="500" rows="2" placeholder="记录核验依据或拒绝原因…"></textarea>
+                </label>
+                <button class="primary" data-protected type="submit" disabled>提交独立审核决定</button>
+              </form>
+            </article>
           </div>
-          <div id="uploads" class="rows"></div>
-          <button id="more-uploads" data-protected type="button" disabled>下一页上传</button>
-          <form id="version-form" class="toolbar">
-            <label for="version-upload">待绑定隔离上传（服务器验证 passed）</label
-            ><select id="version-upload" required></select>
-            <label for="version-label">不可变版本标签</label>
-            <input
-              id="version-label"
-              required
-              maxlength="64"
-              pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}"
-              placeholder="v1"
-            >
-            <button data-protected type="submit" disabled>创建待审核版本</button>
-          </form>
-          <div id="versions" class="rows"></div>
-          <button id="more-versions" data-protected type="button" disabled>下一页版本</button>
         </section>
-        <section aria-labelledby="distribution-heading">
-          <p class="kicker">04 / 授权分发</p>
-          <h3 id="distribution-heading">公开目录与我的下载资源库</h3>
-          <p class="muted">目录可见不等于获得下载授权；下载权限按当前发布版本独立校验。</p>
-          <div class="toolbar"><h4>公开目录</h4><button id="refresh-catalog" data-public type="button">读取公开目录</button></div>
-          <p id="catalog-state" class="muted" role="status"></p>
-          <div id="catalog" class="rows"></div>
-          <button id="more-catalog" data-public type="button" disabled>下一页公开目录</button>
-          <pre id="catalog-detail" class="facts">尚未读取公开详情。</pre>
-          <div class="toolbar"><h4>我的下载资源库</h4><button id="refresh-library" data-protected type="button" disabled>读取我的资源库</button></div>
-          <p id="library-state" class="muted" role="status"></p>
-          <div id="library" class="rows"></div>
-          <button id="more-library" data-protected type="button" disabled>下一页下载资源库</button>
-          <p id="download-state" class="muted" role="status" aria-live="polite">没有未完成下载。</p>
-          <div class="toolbar">
-            <button id="resume-download" data-protected type="button" disabled>继续下载</button>
-            <button id="discard-download" type="button" disabled>放弃未完成下载</button>
+
+        <section class="wb-stage" aria-labelledby="distribution-heading">
+          <div class="wb-stage-header">
+            <div>
+              <p class="kicker">第四步 · 目录与私库</p>
+              <h3 id="distribution-heading">公开目录与我的下载资源库</h3>
+            </div>
           </div>
-          <p class="muted">下载需当前身份和短期票据；本页仅保存已通过长度及 SHA-256 校验的资源 ZIP：普通包最多 8 MiB，大型应用策略最多 96 MB。传输中断只在当前页保留完整分段，可手动继续并重新申请授权；最多尝试三次，不自动重试。停止、切换身份或放弃会丢弃未完成字节；保存不等于安装或执行。</p>
+          <p class="muted">目录可见不等于获得下载授权；下载需当前身份与短期票据，经长度及 SHA-256 校验后保存（普通包最多 8 MiB，大型应用最多 96 MB，支持最多三次手动续传）。</p>
+          <div class="wb-grid-2">
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>公开分发目录</h4>
+                <button id="refresh-catalog" data-public type="button">读取公开目录</button>
+              </div>
+              <p id="catalog-state" class="muted" role="status"></p>
+              <div id="catalog" class="rows"></div>
+              <button id="more-catalog" data-public type="button" disabled>下一页公开目录</button>
+              <div id="catalog-detail" class="facts">尚未读取公开详情。</div>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>我的下载资源库与分段续传</h4>
+                <button id="refresh-library" data-protected type="button" disabled>读取我的资源库</button>
+              </div>
+              <p id="library-state" class="muted" role="status"></p>
+              <div id="library" class="rows"></div>
+              <button id="more-library" data-protected type="button" disabled>下一页下载资源库</button>
+              <div class="wb-transfer-box">
+                <p id="download-state" class="muted" role="status" aria-live="polite">没有未完成下载。</p>
+                <div class="toolbar">
+                  <button id="resume-download" class="primary" data-protected type="button" disabled>继续下载</button>
+                  <button id="discard-download" type="button" disabled>放弃未完成下载</button>
+                </div>
+              </div>
+            </article>
+          </div>
         </section>
-        <section aria-labelledby="publication-heading">
-          <p class="kicker">05 / PUBLISHER OPERATIONS</p>
-          <h3 id="publication-heading">发布状态与独立下载授权</h3>
-          <form id="publication-read-form" class="toolbar">
-            <label for="publication-id">发布 ID（或从版本列表进入）</label>
-            <input id="publication-id" maxlength="36" required>
-            <button data-protected type="submit" disabled>读取 owner 发布记录</button>
-          </form>
-          <pre id="publication-detail" class="facts">尚未读取 owner 发布记录。</pre>
-          <div class="toolbar">
-            <button id="download-managed" data-protected type="button" disabled>申请票据并下载</button>
-            <button id="unlist-publication" class="danger" data-protected type="button" disabled>下架发布</button>
+
+        <section class="wb-stage" aria-labelledby="publication-heading">
+          <div class="wb-stage-header">
+            <div>
+              <p class="kicker">第五步 · 发布与授权</p>
+              <h3 id="publication-heading">发布状态与独立下载授权</h3>
+            </div>
           </div>
-          <form id="grant-read-form" class="toolbar">
-            <label for="grant-principal">下载主体 PrincipalRef</label>
-            <input id="grant-principal" maxlength="200" required>
-            <button data-protected type="submit" disabled>查询当前下载授权</button>
-          </form>
-          <pre id="grant-detail" class="facts">尚未查询下载授权。</pre>
-          <div class="toolbar">
-            <button id="grant-activate" data-protected type="button" disabled>授予或恢复下载授权</button>
-            <button id="grant-revoke" class="danger" data-protected type="button" disabled>撤销下载授权</button>
+          <p class="muted">授权 revision 来自服务器（首次未登记为 0）；冲突或未知提交须先重新查询。下架与撤销立即阻止新请求和续传。</p>
+          <div class="wb-grid-2">
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>Owner 发布记录与下架控制</h4>
+              </div>
+              <form id="publication-read-form" class="toolbar wb-compact-bar">
+                <label class="sr-only" for="publication-id">发布 ID</label>
+                <input id="publication-id" maxlength="36" required placeholder="输入发布 UUID（或从版本列表进入）">
+                <button data-protected type="submit" disabled>读取 owner 发布记录</button>
+              </form>
+              <div id="publication-detail" class="facts">尚未读取 owner 发布记录。</div>
+              <div class="toolbar">
+                <button id="download-managed" class="primary" data-protected type="button" disabled>申请票据并下载</button>
+                <button id="unlist-publication" class="danger" data-protected type="button" disabled>下架发布</button>
+              </div>
+            </article>
+
+            <article class="wb-panel">
+              <div class="wb-panel-head">
+                <h4>主体独立下载授权管理</h4>
+              </div>
+              <form id="grant-read-form" class="toolbar wb-compact-bar">
+                <label class="sr-only" for="grant-principal">下载主体 PrincipalRef</label>
+                <input id="grant-principal" maxlength="200" required placeholder="输入下载主体 PrincipalRef 查询">
+                <button data-protected type="submit" disabled>查询当前下载授权</button>
+              </form>
+              <div id="grant-detail" class="facts">尚未查询下载授权。</div>
+              <div class="toolbar">
+                <button id="grant-activate" class="primary" data-protected type="button" disabled>授予或恢复下载授权</button>
+                <button id="grant-revoke" class="danger" data-protected type="button" disabled>撤销下载授权</button>
+              </div>
+            </article>
           </div>
-          <p class="muted">授权 revision 来自服务器，首次未登记使用 0；冲突或未知提交先查询，不猜测 revision。下架与撤销阻止新请求和续传，不能收回已传出的字节。</p>
-        </section>
-        <section aria-labelledby="review-heading">
-          <p class="kicker">03 / 独立审核</p>
-          <h3 id="review-heading">独立审核待办</h3>
-          <p class="muted">
-            配置名单中的审核者可直接读取他人的待审核版本，也可按版本 ID 查看。
-            切换身份会清空本页数据。owner 不能自审；审核不代表实际预览或新的扫描证明。
-          </p>
-          <button id="refresh-reviews" data-protected type="button" disabled>读取审核待办</button>
-          <p id="reviews-state" class="muted" role="status">尚未读取审核待办。</p>
-          <div id="reviews" class="rows"></div>
-          <button id="more-reviews" data-protected type="button" disabled>下一页审核待办</button>
-          <form id="read-version-form" class="toolbar">
-            <label for="review-id">版本 ID</label><input id="review-id" required maxlength="36">
-            <button data-protected type="submit" disabled>读取版本</button>
-          </form>
-          <pre id="review-detail" class="facts">尚未读取版本。</pre>
-          <form id="review-form">
-            <label for="review-decision">审核决定</label
-            ><select id="review-decision">
-              <option value="approved">批准</option>
-              <option value="rejected">拒绝</option>
-            </select>
-            <label for="review-reason">审核说明</label
-            ><textarea id="review-reason" required maxlength="500" rows="2"></textarea>
-            <button data-protected type="submit" disabled>提交独立审核决定</button>
-          </form>
         </section>
       </main>
     </div>
     <dialog id="confirmation">
       <form method="dialog">
+        <p class="kicker">确认操作</p>
         <h2 id="confirmation-title">确认撤回</h2>
         <p id="confirmation-description">此操作将关闭该版本，标签不能重用，历史审核会保留。</p>
         <div class="toolbar">

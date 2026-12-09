@@ -10,7 +10,7 @@ export const applicationSpaces = {
     id: "loom",
     name: "Loom",
     letter: "L",
-    kind: "WORKFLOW & CREATION",
+    kind: "工作流与创作",
     tagline: "把想法连接成作品。",
     description: "聚合已审核关联 Loom 空间的应用本体、Art 节点、MCP 工具与能力包。",
   },
@@ -18,7 +18,7 @@ export const applicationSpaces = {
     id: "otter",
     name: "Otter",
     letter: "O",
-    kind: "DESKTOP & TOOLS",
+    kind: "桌面与效率工具",
     tagline: "让你的桌面，多一点可能。",
     description: "聚合已审核关联 Otter 空间的应用本体、桌面扩展与自动化能力。",
   },
@@ -26,7 +26,7 @@ export const applicationSpaces = {
     id: "framelab",
     name: "FrameLab",
     letter: "F",
-    kind: "IMAGE & MEDIA",
+    kind: "影像与视觉创作",
     tagline: "为每一帧，找到新的表达。",
     description: "聚合已审核关联 FrameLab 空间的应用本体、影像工具与素材扩展。",
   },
@@ -151,6 +151,7 @@ export function paintStoreView(element, view, filters) {
   element("discovery").hidden = view !== "home" || !!filters.q || !!filters.kind;
   element("space").hidden = !space;
   if (space) {
+    if (element("space").dataset) element("space").dataset.space = space.id;
     element("space-letter").textContent = space.letter;
     element("space-letter").dataset.space = space.id;
     element("space-kind").textContent = space.kind;
@@ -164,11 +165,7 @@ export function paintStoreView(element, view, filters) {
   element("unavailable-hint").textContent = config.unavailable || "";
   element("heading").textContent = filters.q ? "搜索结果" : config.title;
   element("context").textContent =
-    view === "library"
-      ? "YOUR LIBRARY"
-      : space
-        ? `SPACE / ${space.id.toUpperCase()}`
-        : "TROVE / DISCOVER";
+    view === "library" ? "我的资源库" : space ? `${space.name} 空间` : "公开目录";
   element("filter-summary").textContent = [
     space ? `${space.name} 空间` : "",
     filters.kind ? storeKinds[filters.kind] : "",
@@ -190,7 +187,7 @@ export function paintStoreView(element, view, filters) {
 }
 
 /** 生成商店卡片与详情封面；公开封面附带内容摘要短指纹以最大化浏览器与边缘缓存复用。 */
-export function renderStoreCover(item, kinds, codes) {
+export function renderStoreCover(item, _kinds, codes) {
   const makeNode = (tag, value, className = "") => {
     const node = document.createElement(tag);
     node.textContent = value;
@@ -198,9 +195,14 @@ export function renderStoreCover(item, kinds, codes) {
     return node;
   };
   const kind = typeof item === "string" ? item : item?.kind;
+  const official = typeof item === "object" && item?.official === true;
   const coverFact = typeof item === "object" ? item?.cover : null;
   if (coverFact?.url) {
     const node = makeNode("div", "", "asset-cover has-image");
+    if (node.dataset) {
+      node.dataset.kind = kind || "package";
+      if (official) node.dataset.official = "true";
+    }
     const image = document.createElement("img");
     image.className = "asset-cover-image";
     const versionSuffix =
@@ -214,13 +216,23 @@ export function renderStoreCover(item, kinds, codes) {
     if (coverFact.width) image.setAttribute("width", String(coverFact.width));
     if (coverFact.height) image.setAttribute("height", String(coverFact.height));
     node.append(image);
+    if (official) {
+      const floatBar = makeNode("div", "", "cover-float");
+      floatBar.append(makeNode("span", "官方验签", "cover-official-tag"));
+      node.append(floatBar);
+    }
     return node;
   }
   const node = makeNode("div", "", "asset-cover");
+  if (node.dataset) {
+    node.dataset.kind = kind || "package";
+    if (official) node.dataset.official = "true";
+  }
+  const pillLabel = official ? "官方验签" : "未附封面";
   node.append(
-    makeNode("span", kinds[kind] ?? "资源包"),
+    makeNode("span", pillLabel, "cover-pill"),
     makeNode("strong", codes[kind] ?? "PKG"),
-    makeNode("span", "类型图示 · 暂无内容预览"),
+    makeNode("span", "暂无内容预览", "cover-note"),
   );
   return node;
 }
@@ -236,6 +248,10 @@ export function renderStoreCards(container, items, { kinds, codes, renderBadges,
   container.replaceChildren();
   for (const item of items) {
     const card = makeNode("article", "", "asset-card");
+    if (card.dataset) {
+      card.dataset.kind = item.kind || "package";
+      if (item.official === true) card.dataset.official = "true";
+    }
     const body = makeNode("div", "", "asset-body");
     const title = makeNode("h3", item.title);
     title.title = item.title;
@@ -243,29 +259,26 @@ export function renderStoreCards(container, items, { kinds, codes, renderBadges,
       item.space && item.space !== "general" && applicationSpaces[item.space]
         ? ` · ${applicationSpaces[item.space].name} 空间`
         : "";
-    body.append(makeNode("p", `${kinds[item.kind] ?? item.kind}${spaceTag}`, "asset-type"), title);
-    const badges = renderBadges(item);
-    if (badges) body.append(badges);
+    const kickerRow = makeNode("div", "", "asset-kicker-row");
+    kickerRow.append(makeNode("p", `${kinds[item.kind] ?? item.kind}${spaceTag}`, "asset-type"));
+    if (item.official === true) {
+      kickerRow.append(makeNode("span", "官方验签", "official-badge"));
+    }
+    body.append(kickerRow, title);
     const summaryText = item.summary || item.loomPackage?.description || "";
     if (summaryText) body.append(makeNode("p", summaryText, "asset-summary"));
-    const meta = makeNode("p", "", "asset-meta");
+    const badges = renderBadges(item);
+    if (badges) body.append(badges);
     const size =
       item.size < 1024
         ? `${item.size} B`
         : item.size < 1024 * 1024
           ? `${(item.size / 1024).toFixed(1)} KiB`
           : `${(item.size / 1024 / 1024).toFixed(2)} MiB`;
-    meta.append(makeNode("span", `版本 ${item.label}`), makeNode("span", size));
-    body.append(meta);
+    const scanNote = item.scanStatus === "not_scanned" ? "未扫描" : "下载时校验";
     const bottom = makeNode("div", "", "asset-bottom");
-    bottom.append(
-      makeNode(
-        "p",
-        item.scanStatus === "not_scanned" ? "△ 未扫描" : "资格以下载时校验为准",
-        "asset-warning",
-      ),
-    );
-    const button = makeNode("button", "查看详情 ↗", "asset-open");
+    bottom.append(makeNode("p", `${item.label} · ${size} · ${scanNote}`, "asset-warning"));
+    const button = makeNode("button", "详情", "asset-open");
     button.type = "button";
     button.setAttribute("aria-label", `查看资产：${item.title}`);
     button.addEventListener("click", () => onDetail(item.id, button));

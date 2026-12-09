@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { readStoreRoute, storeRoute } from "../src/web/store-view.client.js";
-import { click, sample, store } from "./store-client-fixture.mjs";
+import { click, content, sample, store } from "./store-client-fixture.mjs";
 
 const session = { enabled: true, principal: "owner", csrf: "a".repeat(64) };
 const respond =
@@ -243,4 +243,46 @@ test("退出后立即清空私库和过滤，跳转失败也不保留旧主体�
   assert.equal(app.element("library").disabled, true);
   assert.equal(app.element("public").attributes.get("aria-pressed"), "true");
   assert.deepEqual(app.redirects, ["https://auth.aiaimimi.com/oauth2/v1/logout"]);
+});
+
+test("商店侧栏仅在 #assets 展示，且仅对 official=true 作品显示官方验签徽章", async (t) => {
+  const officialArt = {
+    ...sample("art"),
+    id: "77777777-7777-4777-8777-777777777777",
+    title: "官方验签节点",
+    official: true,
+  };
+  const regularArt = {
+    ...sample("art"),
+    id: "88888888-8888-4888-8888-888888888888",
+    title: "普通社区素材",
+  };
+  const app = await store(t, (path) => {
+    if (path === "/auth/session") return Response.json(session);
+    if (path === `/v1/catalog/${officialArt.id}`) return Response.json(officialArt);
+    if (path === `/v1/catalog/${regularArt.id}`) return Response.json(regularArt);
+    return Response.json({ items: [officialArt, regularArt], nextAfter: null });
+  });
+  await app.ready;
+  assert.equal(app.element("am-rail").hidden, true);
+  const cards = app.element("results").children;
+  assert.equal(cards[0].dataset.official, "true");
+  assert.equal(cards[1].dataset.official, undefined);
+  assert.match(content(cards[0]), /官方验签/);
+  assert.doesNotMatch(content(cards[1]), /官方验签/);
+
+  await click(cards[0].children[1].children.at(-1).children[1]);
+  assert.match(app.element("detail-kind").textContent, /官方验签/);
+  assert.match(content(app.element("facts")), /已核验官方签名工件/);
+  app.element("detail").close();
+
+  await click(cards[1].children[1].children.at(-1).children[1]);
+  assert.doesNotMatch(app.element("detail-kind").textContent, /官方验签/);
+  assert.doesNotMatch(content(app.element("facts")), /已核验官方签名工件/);
+  app.element("detail").close();
+
+  await click(app.element("section-assets"));
+  assert.equal(app.element("am-rail").hidden, false);
+  await click(app.element("section-loom"));
+  assert.equal(app.element("am-rail").hidden, true);
 });

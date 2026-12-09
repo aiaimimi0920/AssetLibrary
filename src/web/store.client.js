@@ -138,6 +138,7 @@ function clearIdentity() {
   element("login").hidden = !loginEnabled;
   element("logout").hidden = true;
   element("session").title = "";
+  if (element("session").dataset) element("session").dataset.auth = "guest";
   cursor = null;
   scope = "public";
   view = "home";
@@ -267,7 +268,9 @@ function presentDetail(item, trigger) {
     item.space && applicationSpaces[item.space] ? applicationSpaces[item.space] : null;
   element("detail").scrollTop = 0;
   element("detail-title").textContent = item.title;
-  element("detail-kind").textContent = kinds[item.kind] ?? item.kind;
+  const kindLabel = kinds[item.kind] ?? item.kind;
+  element("detail-kind").textContent =
+    item.official === true ? `${kindLabel} · 官方验签` : kindLabel;
   const summaryText = item.summary || item.loomPackage?.description || "";
   element("detail-summary").textContent = summaryText;
   element("detail-summary").hidden = !summaryText;
@@ -276,7 +279,7 @@ function presentDetail(item, trigger) {
   element("detail-space").hidden = !hostSpace;
   if (hostSpace) {
     element("detail-space").setAttribute("href", `#app/${hostSpace.id}`);
-    element("detail-space").textContent = `进入 ${hostSpace.name} 内容空间 →`;
+    element("detail-space").textContent = `进入 ${hostSpace.name}`;
   }
   element("detail-cover").replaceChildren(cover(item));
   element("detail-cover-note").textContent = item.cover?.url
@@ -286,6 +289,7 @@ function presentDetail(item, trigger) {
   for (const [label, value] of [
     ["适用空间", spaceLabels[item.space] ?? spaceLabels.general],
     ["资源类型", kinds[item.kind] ?? item.kind],
+    ...(item.official === true ? [["官方标识", "已核验官方签名工件"]] : []),
     ...assetFactEntries(item),
     ["版本", item.label],
     ["包体大小", `${item.size} bytes`],
@@ -455,6 +459,9 @@ export const ready = (async () => {
     element("session").textContent = session.principal
       ? `已登录 · ${session.principal}`
       : "访客浏览";
+    if (element("session").dataset) {
+      element("session").dataset.auth = session.principal ? "authenticated" : "guest";
+    }
     element("login").hidden = !session.enabled || !!session.principal;
     element("logout").hidden = !session.principal;
     element("session").title = element("session").textContent;

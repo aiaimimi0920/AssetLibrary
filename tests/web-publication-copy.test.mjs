@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { workspace } from "../src/web/render.client.js";
+import { facts, workspace } from "../src/web/render.client.js";
 
 test("发布界面展示真实阻断，不将已开放分发写成未准入", async (t) => {
   const original = globalThis.document;
@@ -54,4 +54,19 @@ test("发布界面展示真实阻断，不将已开放分发写成未准入", as
   assert.match(html, /Art、Capability、MCP/);
   assert.match(html, /业务包未进行病毒扫描/);
   assert.doesNotMatch(html, /尚未开放生产发布或下载|生产尚未准入/);
+
+  facts("resource-detail", {
+    id: "res-1",
+    title: "测试作品",
+    kind: "art",
+    state: "draft",
+    revision: 2,
+  });
+  const detailNode = nodes.get("resource-detail");
+  assert.equal(detailNode.dataset.mode, "structured");
+  assert.equal(detailNode.children.length, 2);
+  facts("resource-detail", "请选择左侧资源。");
+  assert.equal(detailNode.dataset.mode, "empty");
+  assert.equal(detailNode.children.length, 0);
+  assert.equal(detailNode.textContent, "请选择左侧资源。");
 });

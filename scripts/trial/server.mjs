@@ -24,7 +24,9 @@ const assets = new Set([
   "/workspace",
   "/store.css",
   "/store-shell.css",
+  "/store-showcase.css",
   "/asset-market.css",
+  "/workspace.css",
   "/beaver.svg",
   ...[
     "app",

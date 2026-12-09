@@ -16,9 +16,11 @@ import store from "./store.client.js";
 import storeStyle from "./store.css";
 import storePage from "./store.html";
 import storeShell from "./store-shell.css";
+import storeShowcase from "./store-showcase.css";
 import storeView from "./store-view.client.js";
 import style from "./style.css";
 import upload from "./upload.client.js";
+import workspaceStyle from "./workspace.css";
 
 const assets: Record<string, [string, string]> = {
   "/": [storePage, "text/html"],
@@ -26,6 +28,7 @@ const assets: Record<string, [string, string]> = {
   "/store.client.js": [store, "text/javascript"],
   "/store.css": [storeStyle, "text/css"],
   "/store-shell.css": [storeShell, "text/css"],
+  "/store-showcase.css": [storeShowcase, "text/css"],
   "/asset-market.css": [assetMarketStyle, "text/css"],
   "/store-view.client.js": [storeView, "text/javascript"],
   "/asset-market.client.js": [assetMarket, "text/javascript"],
@@ -41,6 +44,7 @@ const assets: Record<string, [string, string]> = {
   "/download.client.js": [download, "text/javascript"],
   "/resume-download.client.js": [resumeDownload, "text/javascript"],
   "/style.css": [style, "text/css"],
+  "/workspace.css": [workspaceStyle, "text/css"],
 };
 
 export const WEB_CSP =

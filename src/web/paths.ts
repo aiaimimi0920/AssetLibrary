@@ -1,11 +1,13 @@
-/** 20 个公开静态前端入口白名单，供路由与流量护栏共用而不引入静态文本模块加载器。 */
+/** 22 个公开静态前端入口白名单，供路由与流量护栏共用而不引入静态文本模块加载器。 */
 export const WEB_ASSET_PATHS = new Set([
   "/",
   "/workspace",
   "/store.client.js",
   "/store.css",
   "/store-shell.css",
+  "/store-showcase.css",
   "/asset-market.css",
+  "/workspace.css",
   "/store-view.client.js",
   "/asset-market.client.js",
   "/beaver.svg",

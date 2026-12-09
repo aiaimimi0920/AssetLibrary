@@ -38,13 +38,10 @@ export function renderAssetBadges(item) {
     labels.push(assetCategoryLabels[attrs.category]);
   if (attrs.style && attrs.style !== "general" && assetStyleLabels[attrs.style])
     labels.push(assetStyleLabels[attrs.style]);
-  if (Array.isArray(attrs.formats) && attrs.formats.length)
-    labels.push(attrs.formats.slice(0, 2).join(" / "));
-  if (attrs.license && attrs.license !== "unspecified" && assetLicenseLabels[attrs.license])
-    labels.push(assetLicenseLabels[attrs.license]);
+  if (Array.isArray(attrs.formats) && attrs.formats.length) labels.push(attrs.formats[0]);
   if (!labels.length) return null;
   const wrap = text("div", "", "asset-badges");
-  for (const label of labels) wrap.append(text("span", label, "asset-badge"));
+  for (const label of labels.slice(0, 3)) wrap.append(text("span", label, "asset-badge"));
   return wrap;
 }
 
@@ -92,6 +89,7 @@ export function initAssetMarket({
     const filters = getFilters();
     const isRequests = filters.mode === "requests";
     element("asset-hub").hidden = !inAssets;
+    element("am-rail").hidden = !inAssets;
     element("requests-panel").hidden = !inAssets || !isRequests;
     if (!inAssets) return;
 
@@ -149,8 +147,9 @@ export function initAssetMarket({
     list.replaceChildren();
     for (const item of items) {
       const card = text("article", "", "am-request-card");
+      if (card.dataset) card.dataset.state = item.state;
       const top = text("div", "", "am-request-top");
-      const stateBadge = item.state === "closed" ? " · 已关闭" : "";
+      const stateBadge = item.state === "closed" ? " · 已关闭" : " · 开放中";
       top.append(
         text(
           "span",
@@ -170,10 +169,8 @@ export function initAssetMarket({
         text("span", assetLicenseLabels[item.license] ?? item.license, "am-tag"),
       );
       const footer = text("div", "", "am-request-footer");
-      footer.append(
-        text("span", `期望周期 ${item.periodDays} 天 · 已有 ${item.responseCount} 份方案`),
-      );
-      const openBtn = text("button", "查看需求 ↗", "am-request-open");
+      footer.append(text("span", `周期 ${item.periodDays} 天 · ${item.responseCount} 份方案`));
+      const openBtn = text("button", "查看需求", "am-request-open");
       openBtn.type = "button";
       openBtn.setAttribute("aria-label", `查看求购需求：${item.title}`);
       openBtn.addEventListener("click", () =>

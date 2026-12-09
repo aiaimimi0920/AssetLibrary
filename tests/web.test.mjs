@@ -11,7 +11,9 @@ test("公开 Web 静态模块无凭据可读，业务身份仍拒绝伪造与缺
       ["/workspace", "text/html"],
       ["/store.css", "text/css"],
       ["/store-shell.css", "text/css"],
+      ["/store-showcase.css", "text/css"],
       ["/asset-market.css", "text/css"],
+      ["/workspace.css", "text/css"],
       ["/beaver.svg", "image/svg\\+xml"],
       ["/style.css", "text/css"],
       ...[
