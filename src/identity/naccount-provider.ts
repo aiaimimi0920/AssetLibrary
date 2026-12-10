@@ -125,13 +125,15 @@ export async function validateNAccountLogin(
 export async function validateNAccountToken(
   env: NAccountEnv,
   token: string,
-  clientId: string,
+  clientId: string | readonly string[],
   expectedPrincipal?: string,
 ) {
   const { issuer } = naccountConfig(env);
   const p = await verifyToken(issuer, token, { requiredClaims: ["azp", "tokenType", "scope"] });
   if (
-    p.azp !== clientId ||
+    (typeof clientId === "string"
+      ? p.azp !== clientId
+      : typeof p.azp !== "string" || !clientId.includes(p.azp)) ||
     p.tokenType !== "user" ||
     p.impersonatedBy !== undefined ||
     typeof p.scope !== "string" ||

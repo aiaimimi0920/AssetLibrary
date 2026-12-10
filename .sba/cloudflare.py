@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from contract import ROOT, Failure, require, load
-from native_client import NACCOUNT_ISSUER, PRE_CUTOVER_ISSUER, is_official_identity, native_client_id
+from native_client import NACCOUNT_ISSUER, PRE_CUTOVER_ISSUER, is_official_identity, native_client_id, trove_client_id
 from reviewers import reviewer_principals
 from scanner_release import distribution_status, scanner_bindings, verify_release_window, verify_scanner
 from static_assets import upload_static_assets, verify_static_bundle
@@ -128,6 +128,8 @@ def preflight(cloud, request):
                 bindings.get('APP_ORIGIN', {}).get('text') == c['origin'], 'ASSETLIBRARY_IDENTITY_REBIND_REJECTED')
         require(bindings.get('NACCOUNT_NATIVE_CLIENT_ID', {}).get('text', '') in
                 ('', native_client_id(c)), 'ASSETLIBRARY_IDENTITY_REBIND_REJECTED')
+        require(bindings.get('NACCOUNT_TROVE_CLIENT_ID', {}).get('text', '') in
+                ('', trove_client_id(c)), 'ASSETLIBRARY_IDENTITY_REBIND_REJECTED')
     managed = cloud.call(f"/r2/buckets/{c['bucket']}/domains/managed")
     require(managed.get('enabled') is False, 'ASSETLIBRARY_BUCKET_PUBLIC')
     domains = cloud.call(f"/r2/buckets/{c['bucket']}/domains/custom")
@@ -171,6 +173,8 @@ def publish(cloud, request, output):
                  'RELEASE_SHA': request['sourceSha'], 'RELEASE_VERSION': request['applicationVersion']}
     if native_client_id(c):
         variables['NACCOUNT_NATIVE_CLIENT_ID'] = native_client_id(c)
+    if trove_client_id(c):
+        variables['NACCOUNT_TROVE_CLIENT_ID'] = trove_client_id(c)
     bindings += [{'name': k, 'type': 'plain_text', 'text': v} for k, v in variables.items()]
     scanner_record = verify_scanner(cloud, activating=True)
     bindings += scanner_bindings(c)
@@ -231,6 +235,7 @@ def verify(cloud, request):
             bindings.get('NACCOUNT_CLIENT_ID', {}).get('text') == c['identity']['clientId'] and
             bindings.get('APP_ORIGIN', {}).get('text') == c['origin'] and
             bindings.get('NACCOUNT_NATIVE_CLIENT_ID', {}).get('text', '') == native_client_id(c) and
+            bindings.get('NACCOUNT_TROVE_CLIENT_ID', {}).get('text', '') == trove_client_id(c) and
             bindings.get('REVIEWER_PRINCIPALS', {}).get('text') == json.dumps(reviewer_principals(c)) and
             bindings.get('NACCOUNT_SESSION_KEY', {}).get('type') == 'secret_text',
             'ASSETLIBRARY_DEPLOYED_BINDINGS_MISMATCH')
@@ -249,5 +254,14 @@ def verify_public(request):
             'ASSETLIBRARY_READINESS_FAILED')
     session = public_json(c['origin'] + '/auth/session')
     require(session == {'enabled': True, 'principal': None}, 'ASSETLIBRARY_AUTH_READINESS_FAILED')
+    game_ready = public_json(c['origin'] + '/readyz/games')
+    require(game_ready == {'status': 'ready', 'checks': {'database': 'available', 'storage': 'available'}},
+            'ASSETLIBRARY_GAME_READINESS_FAILED')
+    feed = public_json(c['origin'] + '/v1/games/feed?limit=1')
+    require(isinstance(feed, dict) and set(feed) == {'items', 'nextAfter'} and
+            isinstance(feed['items'], list) and len(feed['items']) <= 1 and
+            (feed['nextAfter'] is None or isinstance(feed['nextAfter'], str)),
+            'ASSETLIBRARY_GAME_FEED_FAILED')
     gate = 'production-gate-preserved' if distribution_status(c)['status'] == 'blocked' else 'scanner-admission-verified'
-    return [{'id': key, 'passed': True} for key in ['release-identity', 'private-dependencies', 'naccount-login-configured', gate]]
+    return [{'id': key, 'passed': True} for key in ['release-identity', 'private-dependencies',
+            'naccount-login-configured', 'trove-schema-and-storage', 'trove-public-feed', gate]]

@@ -238,10 +238,24 @@ with tempfile.TemporaryDirectory(prefix='sba-unit-', dir=scratch) as temp:
 ready = {'status': 'ready', 'checks': {'identity': 'available', 'database': 'available', 'storage': 'available'},
          'distribution': {'status': 'available', 'mode': 'unscanned-packages', 'malwareScanning': 'not_required'}}
 responses = [{'sourceSha': request['sourceSha'], 'version': request['applicationVersion']}, ready,
-             {'enabled': True, 'principal': None}]
+             {'enabled': True, 'principal': None},
+             {'status': 'ready', 'checks': {'database': 'available', 'storage': 'available'}},
+             {'items': [], 'nextAfter': None}]
 with patch.object(cloudflare, 'public_json', side_effect=responses) as get:
-    assert len(cloudflare.verify_public(request)) == 4
-    assert [args.args[0] for args in get.call_args_list] == [config['origin'] + path for path in ['/healthz', '/readyz', '/auth/session']]
+    observed = cloudflare.verify_public(request)
+    assert {row['id'] for row in observed} >= {'trove-schema-and-storage', 'trove-public-feed'}
+    paths = ['/healthz', '/readyz', '/auth/session', '/readyz/games', '/v1/games/feed?limit=1']
+    assert [args.args[0] for args in get.call_args_list] == [config['origin'] + path for path in paths]
+for index, payload, expected in [
+    (3, {'status': 'ready', 'checks': {'database': 'unavailable'}}, 'ASSETLIBRARY_GAME_READINESS_FAILED'),
+    (4, {'items': [], 'nextAfter': False}, 'ASSETLIBRARY_GAME_FEED_FAILED'),
+]:
+    with patch.object(cloudflare, 'public_json', side_effect=responses[:index] + [payload]):
+        try:
+            cloudflare.verify_public(request)
+            raise AssertionError('invalid game readiness accepted')
+        except contract.Failure as error:
+            assert str(error) == expected
 for broken in [{**ready, 'checks': {}}, {**ready, 'distribution': {'status': 'allowed'}}, {**ready, 'status': 'degraded'}]:
     with patch.object(cloudflare, 'public_json', side_effect=[responses[0], broken]):
         try:

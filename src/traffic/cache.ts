@@ -233,6 +233,18 @@ export async function maybePurgePublicEdgeCache(
     targets.push("/v1/asset-requests?limit=20");
     const reqMatch = /^\/v1\/asset-requests\/([0-9a-f-]{36})(?:\/|$)/.exec(pathname);
     if (reqMatch) targets.push(`/v1/asset-requests/${reqMatch[1]}`);
+  } else if (
+    /^\/v1\/game-versions\/[0-9a-f-]{36}\/publish$/.test(pathname) ||
+    /^\/v1\/game-publications\/[0-9a-f-]{36}\/unlist$/.test(pathname)
+  ) {
+    targets.push(
+      "/v1/games/feed?limit=10",
+      "/v1/games/feed?limit=20",
+      "/v1/games/feed?limit=10&orientation=landscape",
+      "/v1/games/feed?limit=10&orientation=portrait",
+    );
+    const gamePubMatch = /^\/v1\/game-publications\/([0-9a-f-]{36})\/unlist$/.exec(pathname);
+    if (gamePubMatch) targets.push(`/v1/games/feed/${gamePubMatch[1]}`);
   }
 
   if (!targets.length) return;

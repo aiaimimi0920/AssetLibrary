@@ -1,0 +1,331 @@
+/* Trove #games 实机短片流 + 原地秒开两态舞台（复用 style.css 炭墨底 + 信号酸柠黄设计令牌） */
+.game-feed-stage {
+  margin: 0 auto 28px;
+  max-width: 1240px;
+}
+
+.gf-header-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gf-header-strip h1 {
+  margin: 2px 0 4px;
+  font-size: clamp(1.3rem, 2vw, 1.65rem);
+  letter-spacing: -0.02em;
+}
+
+.gf-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gf-orient-tabs {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--control);
+}
+
+.gf-orient-tabs button {
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--paper-dim);
+  padding: 6px 12px;
+  font-size: 0.84rem;
+}
+
+.gf-orient-tabs button:last-child {
+  border-right: 0;
+}
+
+.gf-orient-tabs button[aria-pressed="true"] {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font-weight: 700;
+}
+
+.gf-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.gf-viewport {
+  position: relative;
+  min-height: 540px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gf-video {
+  display: block;
+  background: var(--bg);
+  transition: opacity 0.18s ease;
+}
+
+.gf-viewport[data-orientation="portrait"] .gf-video {
+  width: auto;
+  height: 100%;
+  max-height: 620px;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+}
+
+.gf-viewport[data-orientation="landscape"] .gf-video,
+.gf-viewport[data-orientation="adaptive"] .gf-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gf-viewport[data-ready="true"] .gf-video {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gf-iframe-host {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.gf-iframe-host iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+
+.gf-feed-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: linear-gradient(
+    180deg,
+    rgb(8 10 14 / 72%) 0%,
+    rgb(8 10 14 / 0%) 28%,
+    rgb(8 10 14 / 16%) 58%,
+    rgb(8 10 14 / 90%) 100%
+  );
+}
+
+.gf-viewport[data-playing="true"] .gf-feed-overlay {
+  display: none;
+}
+
+.gf-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gf-clip-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gf-clip-pill {
+  background: rgb(15 19 25 / 88%);
+  color: var(--paper-dim);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.gf-clip-pill[aria-pressed="true"] {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  border-color: var(--yellow);
+  font-weight: 700;
+}
+
+.gf-counter-badge {
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  background: rgb(15 19 25 / 88%);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+}
+
+.gf-bottom-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gf-loadout-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gf-loadout-kicker {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.gf-loadout-tag {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--yellow-soft);
+  border: 1px solid var(--yellow-line);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.gf-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gf-play-btn {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  border: 1px solid var(--yellow);
+  border-radius: var(--radius-md);
+  padding: 10px 20px;
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.gf-play-btn:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.gf-secondary-btn {
+  background: rgb(20 26 34 / 92%);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: 9px 13px;
+  font-size: 0.84rem;
+}
+
+/* 开玩态左边缘垂直悬浮胶囊：避开顶栏 Boss 血条、底部触控键与吸顶导航 */
+.gf-edge-capsule {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 5px;
+  background: rgb(11 14 19 / 90%);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+
+.gf-edge-capsule button {
+  border: 0;
+  background: var(--control);
+  color: var(--text);
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.gf-edge-capsule button.gf-cap-exit {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.gf-rail {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+
+.gf-rail h2 {
+  margin: 4px 0 6px;
+  font-size: 1.2rem;
+  color: var(--text);
+}
+
+.gf-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.gf-meta-cell {
+  padding: 8px 10px;
+  background: var(--panel-hi);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: 0.8rem;
+  color: var(--paper-dim);
+}
+
+.gf-meta-cell strong {
+  display: block;
+  font-size: 0.9rem;
+  margin-top: 2px;
+  color: var(--text);
+}
+
+.gf-nav-cluster {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 960px) {
+  .gf-deck {
+    grid-template-columns: 1fr;
+  }
+
+  .gf-viewport {
+    min-height: 460px;
+  }
+}

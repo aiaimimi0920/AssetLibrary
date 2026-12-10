@@ -1,6 +1,7 @@
 """版本管理的正式站点集成；公开客户端标识不是凭据，不改写平台原始配置。"""
 
 LOOM_CLIENT_ID = 'E2C4ea99CC5Fee924b9023D76986397f7593282D25AF979d727D26eaB09A0c10'
+TROVE_CLIENT_ID = 'D95A55EBb9016D9A95bd20c9d19E01CEf8ae46B021C3990Ec053214D54E874e2'
 NACCOUNT_ISSUER = 'https://auth.aiaimimi.com'
 PRE_CUTOVER_ISSUER = 'https://naccount-auth.aiaimimi.com'
 OFFICIAL_TARGET = {
@@ -29,3 +30,7 @@ def native_client_id(config):
     if is_official_identity(config):
         return LOOM_CLIENT_ID
     return ''
+
+
+def trove_client_id(config):
+    return TROVE_CLIENT_ID if is_official_identity(config) else ''

@@ -36,6 +36,62 @@ test("hash 路由保留字面查询，丢弃未知分类与不适用包类型", 
   assert.equal(readStoreRoute(`#assets?q=${"a".repeat(101)}`).filters.q.length, 100);
 });
 
+test("分享链接打开指定非首段，秒玩参数正确；作品链接打开默认段；无效链接不跳推荐", async (t) => {
+  const publicationId = "22222222-2222-4222-8222-222222222222";
+  const path = `/v1/games/feed/${publicationId}`;
+  const shared = {
+    publicationId,
+    gameId: publicationId,
+    title: "测试分享作品",
+    label: "v1",
+    entryUrl: `/v1/games/play/${publicationId}/index.html`,
+    defaultSliceId: "first",
+    totalBytes: 120,
+    climaxSlices: ["first", "second"].map((id) => ({
+      id,
+      title: id,
+      clipUrl: `/${id}.mp4`,
+      preloadBytes: 32,
+      loadoutTags: [id],
+    })),
+  };
+  const route = `#games?publication=${publicationId}`;
+  const app = await store(
+    t,
+    (url) => {
+      if (url === "/auth/session") return Response.json({ enabled: false });
+      if (url === path) return Response.json(shared);
+      return Response.json({ error: "NOT_FOUND" }, { status: 404 });
+    },
+    { hash: `${route}&slice=second` },
+  );
+  await app.ready;
+  const root = app.element("game-feed");
+  function findNode(node, predicate) {
+    if (predicate(node)) return node;
+    for (const child of node.children) {
+      const match = findNode(child, predicate);
+      if (match) return match;
+    }
+  }
+  const video = findNode(root, (node) => node.tagName === "VIDEO");
+  assert.equal(app.requests.at(-1).path, path);
+  assert.equal(video.attributes.get("src"), "/second.mp4");
+  await click(findNode(root, (node) => node.id === "store-game-play-slice"));
+  const iframe = findNode(root, (node) => node.tagName === "IFRAME");
+  assert.equal(iframe.attributes.get("src"), `${shared.entryUrl}?mode=slice&slice=second`);
+  assert.equal(iframe.attributes.get("sandbox"), "allow-scripts");
+
+  await app.navigate(route);
+  assert.equal(video.attributes.get("src"), "/first.mp4");
+  await app.navigate(`${route}&slice=missing`);
+  assert.match(app.element("status").textContent, /分享片段已不可用/);
+  assert.equal(findNode(root, (node) => node.className === "gf-deck").hidden, true);
+  await app.navigate("#games?publication=bad&slice=second");
+  assert.match(app.element("status").textContent, /分享链接无效/);
+  assert.ok(app.requests.every(({ path: pathname }) => !pathname.startsWith("/v1/games/feed?")));
+});
+
 test("三个真实分区附固定过滤，不把游戏和社区当成假目录", async (t) => {
   const app = await store(t, respond());
   await app.ready;
@@ -50,15 +106,20 @@ test("三个真实分区附固定过滤，不把游戏和社区当成假目录",
     for (const kind of ["art", "capability", "mcp", "application"])
       assert.equal(app.element(`category-${kind}`).hidden, !visible.includes(kind));
   }
+  await click(app.element("section-games"));
+  assert.ok(app.requests.at(-1).path.startsWith("/v1/games/feed?"));
+  assert.equal(app.element("game-feed").hidden, false);
+  assert.equal(app.element("catalog").hidden, true);
+  assert.equal(app.element("unavailable").hidden, true);
+
   const count = app.requests.length;
-  for (const view of ["games", "community"]) {
-    await click(app.element(`section-${view}`));
-    assert.equal(app.requests.length, count);
-    assert.equal(app.element("catalog").hidden, true);
-    assert.equal(app.element("unavailable").hidden, false);
-    assert.match(app.element("unavailable-hint").textContent, /尚未开放/);
-    assert.equal(app.element("results").children.length, 0);
-  }
+  await click(app.element("section-community"));
+  assert.equal(app.requests.length, count);
+  assert.equal(app.element("game-feed").hidden, true);
+  assert.equal(app.element("catalog").hidden, true);
+  assert.equal(app.element("unavailable").hidden, false);
+  assert.match(app.element("unavailable-hint").textContent, /尚未开放/);
+  assert.equal(app.element("results").children.length, 0);
   app.element("query").value = "  真实作品  ";
   await search(app);
   assert.equal(query(app).get("q"), "真实作品");

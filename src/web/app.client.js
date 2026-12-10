@@ -10,6 +10,7 @@ import {
   stopRequests,
 } from "./api.client.js";
 import { initDistribution } from "./distribution.client.js";
+import { initGameWorkspace } from "./game-workspace.client.js";
 import {
   clearView,
   confirmWithdrawal,
@@ -44,6 +45,7 @@ let job = null;
 let distribution;
 let resourceManagement;
 let showcaseManagement;
+let gameWorkspace;
 let naccount = false;
 let signingOut = false;
 
@@ -51,6 +53,7 @@ function resetModules() {
   distribution.reset();
   resourceManagement.reset();
   showcaseManagement.reset();
+  gameWorkspace?.reset();
 }
 function controls() {
   syncUploadForm(state.resource);
@@ -70,6 +73,7 @@ function controls() {
   distribution?.controls(!!job, connected());
   resourceManagement?.controls(!!job, connected());
   showcaseManagement?.controls(!!job, connected());
+  gameWorkspace?.controls(!!job, connected());
 }
 function formControls(id, disabled) {
   for (const control of element(id).querySelectorAll("input,select,textarea,button"))
@@ -463,6 +467,7 @@ distribution = initDistribution({ run, button, form, refreshControls: controls }
 const managementContext = { form, button, refreshControls: controls, changed: resourceChanged };
 resourceManagement = initResourceManagement(managementContext);
 showcaseManagement = initShowcaseManagement(managementContext);
+gameWorkspace = initGameWorkspace({ run, notice });
 controls();
 
 async function restoreSession() {

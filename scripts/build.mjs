@@ -14,7 +14,7 @@ const wranglerRequire = createRequire(
 const blake3 = wranglerRequire("blake3-wasm");
 
 const STATIC_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://auth.aiaimimi.com; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://auth.aiaimimi.com; frame-ancestors 'none'";
 
 const STATIC_HEADERS_TEXT = [
   "/*",
@@ -63,7 +63,7 @@ async function buildStaticAssets(output) {
       name === "store.html" ? "index.html" : name === "index.html" ? "workspace.html" : name;
     rawSources.set(targetName, await readFile(path.join(root, "src/web", name)));
   }
-  if (rawSources.size !== 22) throw new Error("STATIC_ASSET_COVERAGE_INCOMPLETE");
+  if (rawSources.size !== 26) throw new Error("STATIC_ASSET_COVERAGE_INCOMPLETE");
 
   // 先对静态样式/图标及 ESM 模块图收敛计算 12 位内容指纹，使 HTML 与相对 import 共享完全一致的 ?v= 缓存键。
   const versions = new Map();
@@ -221,12 +221,12 @@ export async function build(nativeDirectory) {
   const artifacts = {};
   const webModules = (await readdir(output))
     .filter((file) =>
-      /^[0-9a-f]{40}-(?:(?:index|store)\.html|(?:style|store|store-shell|store-showcase|asset-market|workspace)\.css|beaver\.svg|(?:store|store-view|asset-market|app|api|render|upload|distribution|distribution-render|download|resume-download|resource|showcase)\.client\.js)$/.test(
+      /^[0-9a-f]{40}-(?:(?:index|store)\.html|(?:style|store|store-shell|store-showcase|asset-market|game-feed|workspace)\.css|beaver\.svg|(?:store|store-view|asset-market|game-bridge|game-feed|game-workspace|app|api|render|upload|distribution|distribution-render|download|resume-download|resource|showcase)\.client\.js)$/.test(
         file,
       ),
     )
     .sort();
-  if (webModules.length !== 22) throw new Error("WEB_MODULE_COVERAGE_INCOMPLETE");
+  if (webModules.length !== 26) throw new Error("WEB_MODULE_COVERAGE_INCOMPLETE");
   const staticAssets = await buildStaticAssets(output);
   for (const file of [
     "index.js",

@@ -34,17 +34,41 @@ export async function csrfCheck(request: Request, env: NAccountEnv, session: Ses
   if (!/^[0-9a-f]{64}$/.test(value) || (await hash(value)) !== session.csrf_hash)
     throw new HttpError(403, "AUTH_CSRF_REJECTED");
 }
+function trovePlayerRoute(request: Request) {
+  const path = new URL(request.url).pathname;
+  if (request.method === "GET")
+    return (
+      path === "/v1/me" ||
+      path === "/v1/me/game-social" ||
+      path === "/v1/me/game-creator" ||
+      /^\/v1\/me\/games\/[0-9a-f-]{36}\/(?:social|saves(?:\/[^/]+)?)$/.test(path)
+    );
+  return (
+    request.method === "PUT" &&
+    (path === "/v1/me/game-creator" ||
+      /^\/v1\/me\/games\/[0-9a-f-]{36}\/(?:social\/(?:like|bookmark|follow)|saves\/[^/]+)$/.test(
+        path,
+      ))
+  );
+}
+
 export async function naccountIdentity(request: Request, env: NAccountEnv, bindPage = true) {
-  // 原生客户端使用独立登记的 azp；网页 cookie/CSRF 流程保持不变。
+  // 原生客户端按已验签的 azp 区分产品；Trove 播放端没有发布、审核或资源权限。
   const authorization = request.headers.get("Authorization");
   if (authorization !== null) {
-    const clientId = env.NACCOUNT_NATIVE_CLIENT_ID;
-    if (!clientId) throw new HttpError(401, "NATIVE_CLIENT_NOT_CONFIGURED");
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(clientId) || clientId === env.NACCOUNT_CLIENT_ID)
-      throw new HttpError(503, "IDENTITY_NOT_CONFIGURED");
     if (request.headers.has("Cookie") || !authorization.startsWith("Bearer "))
       throw new HttpError(401, "UNAUTHENTICATED");
-    return (await validateNAccountToken(env, authorization.slice(7), clientId)).principal;
+    const loom = env.NACCOUNT_NATIVE_CLIENT_ID;
+    const trove = env.NACCOUNT_TROVE_CLIENT_ID;
+    const clients = [loom, trove].filter((id): id is string => !!id);
+    if (
+      clients.some((id) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) || id === env.NACCOUNT_CLIENT_ID) ||
+      (trove && trove === loom)
+    )
+      throw new HttpError(503, "IDENTITY_NOT_CONFIGURED");
+    const permitted = trovePlayerRoute(request) ? clients : loom ? [loom] : [];
+    if (!permitted.length) throw new HttpError(401, "NATIVE_CLIENT_NOT_CONFIGURED");
+    return (await validateNAccountToken(env, authorization.slice(7), permitted)).principal;
   }
   const { clientId } = naccountConfig(env);
   const session = await sessionRecord(request, env);

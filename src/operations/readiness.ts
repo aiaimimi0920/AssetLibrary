@@ -22,6 +22,37 @@ const tables = [
   "download_grant_events",
   "download_tickets",
 ];
+const gameTables = [
+  "games",
+  "game_blobs",
+  "game_versions",
+  "game_version_files",
+  "game_version_slices",
+  "game_publications",
+  "game_preview_tickets",
+  "game_saves",
+  "game_events",
+  "game_creators",
+  "game_reactions",
+  "game_creator_follows",
+];
+
+async function hasTables(db: D1Database, required: string[]) {
+  const row = await db
+    .prepare(`SELECT count(*) AS n FROM sqlite_schema
+      WHERE type = 'table' AND name IN (${required.map(() => "?").join(",")})`)
+    .bind(...required)
+    .first<{ n: number }>();
+  return row?.n === required.length;
+}
+
+function storageReady(bucket: R2Bucket) {
+  return probe(async () => {
+    // 保留键不属于任何业务前缀；缺对象也表示 HEAD 调用成功。
+    await bucket.head("__assetlibrary_readiness_probe__");
+    return true;
+  });
+}
 
 async function probe(action: () => Promise<boolean>) {
   try {
@@ -43,21 +74,13 @@ export async function readiness(env: UploadEnv & IdentityConfig & NAccountEnv & 
       await fixedVerificationKeys(env);
       return true;
     }),
-    probe(async () => {
-      const required = env.NACCOUNT_ISSUER
-        ? [...tables, "auth_sessions", "auth_transactions"]
-        : tables;
-      const row = await env.DB.prepare(`SELECT count(*) AS n FROM sqlite_schema
-        WHERE type = 'table' AND name IN (${required.map(() => "?").join(",")})`)
-        .bind(...required)
-        .first<{ n: number }>();
-      return row?.n === required.length;
-    }),
-    probe(async () => {
-      // 保留键不属于任何 quarantine/{resource}/{upload}；缺对象也表示 HEAD 调用成功。
-      await env.QUARANTINE.head("__assetlibrary_readiness_probe__");
-      return true;
-    }),
+    probe(() =>
+      hasTables(
+        env.DB,
+        env.NACCOUNT_ISSUER ? [...tables, "auth_sessions", "auth_transactions"] : tables,
+      ),
+    ),
+    storageReady(env.QUARANTINE),
   ]);
   const ready = [identity, database, storage].every((state) => state === "available");
   return json(
@@ -72,6 +95,18 @@ export async function readiness(env: UploadEnv & IdentityConfig & NAccountEnv & 
         malwareScanning: "not_required",
       },
     },
+    ready ? 200 : 503,
+  );
+}
+
+export async function gameReadiness(env: Pick<UploadEnv, "DB" | "QUARANTINE">) {
+  const [database, storage] = await Promise.all([
+    probe(() => hasTables(env.DB, gameTables)),
+    storageReady(env.QUARANTINE),
+  ]);
+  const ready = database === "available" && storage === "available";
+  return json(
+    { status: ready ? "ready" : "degraded", checks: { database, storage } },
     ready ? 200 : 503,
   );
 }

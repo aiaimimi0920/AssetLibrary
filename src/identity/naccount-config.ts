@@ -5,6 +5,7 @@ export interface NAccountEnv {
   NACCOUNT_ISSUER?: string;
   NACCOUNT_CLIENT_ID?: string;
   NACCOUNT_NATIVE_CLIENT_ID?: string;
+  NACCOUNT_TROVE_CLIENT_ID?: string;
   NACCOUNT_SESSION_KEY?: string;
   APP_ORIGIN?: string;
 }

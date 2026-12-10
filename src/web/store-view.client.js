@@ -81,7 +81,7 @@ export const assetLicenseLabels = {
 
 export const storeViews = {
   home: { title: "发现好东西", kinds: Object.keys(storeKinds) },
-  games: { title: "游戏", unavailable: "游戏商店尚未开放。", kinds: [] },
+  games: { title: "游戏", gameFeed: true, kinds: [] },
   apps: { title: "应用", section: "applications", kinds: ["application"] },
   loom: { title: "Loom 扩展", section: "loom", kinds: ["art", "capability", "mcp"] },
   assets: { title: "素材", section: "assets", kinds: ["art"] },
@@ -125,6 +125,19 @@ export function readStoreRoute(hash = "") {
     const space = params.get("space") || "";
     if (Object.hasOwn(spaceLabels, space)) filters.space = space;
   }
+  if (view === "games") {
+    const publication = params.get("publication") || "";
+    const slice = params.get("slice") || "";
+    if (
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(publication) &&
+      (!params.has("slice") || /^(?:~overview|[a-z0-9][a-z0-9-]{0,63})$/.test(slice))
+    ) {
+      filters.publication = publication;
+      if (slice) filters.slice = slice;
+    } else if (params.has("publication") || params.has("slice")) {
+      filters.invalidShare = true;
+    }
+  }
   return { view, filters };
 }
 
@@ -137,6 +150,10 @@ export function storeRoute(view, filters) {
       if (filters[key]) params.set(key, filters[key]);
     }
   }
+  if (view === "games" && filters.publication) {
+    params.set("publication", filters.publication);
+    if (filters.slice) params.set("slice", filters.slice);
+  }
   const path = view.startsWith("app:") ? `app/${view.slice(4)}` : view;
   return `#${path}${params.size ? `?${params}` : ""}`;
 }
@@ -145,6 +162,7 @@ export function storeRoute(view, filters) {
 export function paintStoreView(element, view, filters) {
   const config = storeViews[view];
   const available = !config.unavailable;
+  const isGames = view === "games";
   const isRequests = view === "assets" && filters.mode === "requests";
   const space = config.space ? applicationSpaces[config.space] : null;
   document.title = `${isRequests ? "求购广场" : config.title} · Trove`;
@@ -159,7 +177,8 @@ export function paintStoreView(element, view, filters) {
     element("space-tagline").textContent = space.tagline;
     element("space-description").textContent = space.description;
   }
-  element("catalog").hidden = !available || isRequests;
+  if (element("game-feed")) element("game-feed").hidden = !isGames;
+  element("catalog").hidden = !available || isRequests || isGames;
   element("unavailable").hidden = available;
   element("unavailable-title").textContent = config.title;
   element("unavailable-hint").textContent = config.unavailable || "";
@@ -335,6 +354,30 @@ export function applyStoreActionLocks(
   element("transfer-stop").disabled = !busy && !pending;
   element("transfer-open").disabled = false;
   element("detail-close").disabled = false;
+}
+
+export function populateStoreDetailFacts(container, item, kinds, extraEntries) {
+  container.replaceChildren();
+  for (const [label, value] of [
+    ["适用空间", spaceLabels[item.space] ?? spaceLabels.general],
+    ["资源类型", kinds[item.kind] ?? item.kind],
+    ...(item.official === true ? [["官方标识", "已核验官方签名工件"]] : []),
+    ...extraEntries,
+    ["版本", item.label],
+    ["包体大小", `${item.size} bytes`],
+    [
+      "内容检查",
+      item.scanStatus === "not_scanned" ? "未进行恶意代码扫描" : "已记录检查；不保证绝对安全",
+    ],
+    ["SHA-256", item.sha256],
+    ["发布 ID", item.id],
+  ]) {
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    container.append(dt, dd);
+  }
 }
 
 /** 阻止原生 dialog 遮罩区滚轮穿透至文档根滚动容器。 */

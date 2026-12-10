@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '.sba'))
 import cloudflare
 import contract
-from native_client import LOOM_CLIENT_ID, NACCOUNT_ISSUER, OFFICIAL_TARGET, OFFICIAL_IDENTITY, PRE_CUTOVER_ISSUER, native_client_id
+from native_client import LOOM_CLIENT_ID, TROVE_CLIENT_ID, NACCOUNT_ISSUER, OFFICIAL_TARGET, OFFICIAL_IDENTITY, PRE_CUTOVER_ISSUER, native_client_id, trove_client_id
 from reviewers import OFFICIAL_REVIEWER, reviewer_principals
 from sba_identity_fixture import DISCOVERY
 
@@ -20,6 +20,7 @@ config = {**OFFICIAL_TARGET, 'identity': dict(OFFICIAL_IDENTITY),
 original = copy.deepcopy(config)
 contract.settings(config)
 assert native_client_id(config) == LOOM_CLIENT_ID
+assert trove_client_id(config) == TROVE_CLIENT_ID and TROVE_CLIENT_ID != LOOM_CLIENT_ID
 assert config == original
 assert reviewer_principals(config) == [OFFICIAL_REVIEWER]
 explicit_reviewers = {**config, 'reviewers': ['user:another']}
@@ -30,6 +31,7 @@ for section, fields in [(None, OFFICIAL_TARGET), ('identity', OFFICIAL_IDENTITY)
         other = copy.deepcopy(config)
         (other[section] if section else other)[key] += '-other'
         assert native_client_id(other) == ''
+        assert trove_client_id(other) == ''
         assert reviewer_principals(other) == []
 explicit = copy.deepcopy(config)
 explicit['identity']['nativeClientId'] = 'explicit-client'
@@ -99,6 +101,7 @@ with tempfile.TemporaryDirectory(prefix='sba-native-', dir=contract.ROOT.parent.
     cloudflare.publish(cloud, request, output)
     bindings = {row['name']: row for row in cloud.bindings}
     assert bindings['NACCOUNT_NATIVE_CLIENT_ID']['text'] == LOOM_CLIENT_ID
+    assert bindings['NACCOUNT_TROVE_CLIENT_ID']['text'] == TROVE_CLIENT_ID
     assert bindings['NACCOUNT_CLIENT_ID']['text'] == config['identity']['clientId']
     assert bindings['NACCOUNT_ISSUER']['text'] == NACCOUNT_ISSUER
     assert json.loads(bindings['REVIEWER_PRINCIPALS']['text']) == [OFFICIAL_REVIEWER]
@@ -122,6 +125,13 @@ with tempfile.TemporaryDirectory(prefix='sba-native-', dir=contract.ROOT.parent.
             assert str(error) == 'ASSETLIBRARY_DEPLOYED_BINDINGS_MISMATCH'
     cloud.bindings.append(bindings['NACCOUNT_NATIVE_CLIENT_ID'])
     with patch.object(cloudflare, 'verify_public', return_value=[]):
+        bindings['NACCOUNT_TROVE_CLIENT_ID']['text'] = 'another-client'
+        try:
+            cloudflare.verify(cloud, request)
+            raise AssertionError('unexpected Trove client binding accepted')
+        except contract.Failure as error:
+            assert str(error) == 'ASSETLIBRARY_DEPLOYED_BINDINGS_MISMATCH'
+        bindings['NACCOUNT_TROVE_CLIENT_ID']['text'] = TROVE_CLIENT_ID
         bindings['REVIEWER_PRINCIPALS']['text'] = '[]'
         try:
             cloudflare.verify(cloud, request)
@@ -151,4 +161,13 @@ for configured in [None, 'explicit-client']:
         except contract.Failure as error:
             assert str(error) == 'ASSETLIBRARY_IDENTITY_REBIND_REJECTED'
     assert all(method == 'GET' for _, method, _ in cloud.calls)
+cloud = Cloud()
+cloud.bindings.append({'name': 'NACCOUNT_TROVE_CLIENT_ID', 'type': 'plain_text', 'text': 'unexpected'})
+with patch.object(cloudflare, 'public_json', return_value=DISCOVERY):
+    try:
+        cloudflare.preflight(cloud, request)
+        raise AssertionError('Trove client replacement accepted')
+    except contract.Failure as error:
+        assert str(error) == 'ASSETLIBRARY_IDENTITY_REBIND_REJECTED'
+assert all(method == 'GET' for _, method, _ in cloud.calls)
 print('SBA_NATIVE_CLIENT_CHECKS_PASSED')

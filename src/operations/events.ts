@@ -20,8 +20,11 @@ function route(request: Request) {
   const pathname = new URL(request.url).pathname;
   if (pathname === "/healthz") return "liveness";
   if (pathname === "/readyz") return "readiness";
+  if (pathname === "/readyz/games") return "game-readiness";
   if (/^\/v1\/catalog(?:\/|$)/.test(pathname)) return "catalog";
   if (/^\/v1\/asset-requests(?:\/|$)/.test(pathname)) return "asset-requests";
+  if (/^\/v1\/(?:games|game-versions|game-reviews|game-publications)(?:\/|$)/.test(pathname))
+    return "games";
   if (/^\/v1\/me(?:\/|$)/.test(pathname)) return "library";
   for (const name of ["resources", "uploads", "versions", "publications", "reviews"])
     if (pathname === `/v1/${name}` || pathname.startsWith(`/v1/${name}/`)) return name;

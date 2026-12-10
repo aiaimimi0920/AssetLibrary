@@ -132,7 +132,8 @@ export async function withResponse(
     throw new Error("INVALID_API_PATH");
   if (
     publicRead &&
-    (method !== "GET" || !/^\/v1\/(?:catalog|asset-requests)(?:\?|\/[0-9a-f-]{36}$|$)/.test(path))
+    (method !== "GET" ||
+      !/^\/v1\/(?:catalog|asset-requests|games\/feed)(?:\?|\/[0-9a-f-]{36}$|$)/.test(path))
   )
     throw new Error("INVALID_PUBLIC_API_PATH");
   // 只为私有包体开放单段 Range，不允许调用方覆盖认证或注入任意 header。

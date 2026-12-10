@@ -9,16 +9,17 @@ import {
 } from "./api.client.js";
 import { assetFactEntries, initAssetMarket, renderAssetBadges } from "./asset-market.client.js";
 import { savePackage } from "./download.client.js";
+import { initGameFeed } from "./game-feed.client.js";
 import { createDownloadTransfer } from "./resume-download.client.js";
 import {
   applicationSpaces,
   applyStoreActionLocks,
   bindModalScrollLock,
   paintStoreView,
+  populateStoreDetailFacts,
   readStoreRoute,
   renderStoreCards,
   renderStoreCover,
-  spaceLabels,
   storeRoute,
   storeViews,
 } from "./store-view.client.js";
@@ -48,18 +49,13 @@ filters = initialRoute.view === "library" ? filters : initialRoute.filters;
 const viewFilters = new Map();
 let pendingRoute = null;
 let assetMarket;
+let gameFeed;
 const transfer = createDownloadTransfer((pending) => {
   element("download-status").textContent = pending
     ? `${pending.offset} / ${pending.total} bytes${pending.resumable ? "；可手动继续。" : "；正在下载并校验。"}`
     : "没有未完成下载。";
   controls();
 });
-function text(tag, value, className = "") {
-  const node = document.createElement(tag);
-  node.textContent = value;
-  node.className = className;
-  return node;
-}
 function status(message, tone = "info") {
   for (const name of ["status", "detail-status"]) {
     element(name).textContent = message;
@@ -79,6 +75,7 @@ function context() {
         : "搜索名称…";
 }
 function writeRoute(replace = true) {
+  if (view === "games" && filters.invalidShare) return;
   const hash = storeRoute(view, filters);
   if (window.location.hash !== hash)
     window.history?.[replace ? "replaceState" : "pushState"](null, "", hash);
@@ -131,6 +128,8 @@ function clearIdentity() {
   selected = null;
   transfer.clear();
   assetMarket?.reset();
+  gameFeed?.leave();
+  gameFeed?.resetIdentity();
   element("results").replaceChildren();
   element("detail").close();
   element("publish-dialog").close();
@@ -203,11 +202,17 @@ async function load(signal, after = "", reload = false) {
   selected = null;
   element("detail").close();
   element("empty").hidden = true;
+  if (view !== "games") gameFeed?.leave();
   context();
   writeRoute();
   if (storeViews[view].unavailable) {
     element("results").replaceChildren();
     status(storeViews[view].unavailable);
+    return;
+  }
+  if (view === "games") {
+    element("results").replaceChildren();
+    await gameFeed.load(signal, reload, filters);
     return;
   }
   if (view === "assets" && filters.mode === "requests") {
@@ -285,22 +290,7 @@ function presentDetail(item, trigger) {
   element("detail-cover-note").textContent = item.cover?.url
     ? `发布者提供的已审核静态 PNG 封面（${item.cover.width}×${item.cover.height}），不代表包内全部内容。`
     : "类型图示，不代表包内内容预览。";
-  element("facts").replaceChildren();
-  for (const [label, value] of [
-    ["适用空间", spaceLabels[item.space] ?? spaceLabels.general],
-    ["资源类型", kinds[item.kind] ?? item.kind],
-    ...(item.official === true ? [["官方标识", "已核验官方签名工件"]] : []),
-    ...assetFactEntries(item),
-    ["版本", item.label],
-    ["包体大小", `${item.size} bytes`],
-    [
-      "内容检查",
-      item.scanStatus === "not_scanned" ? "未进行恶意代码扫描" : "已记录检查；不保证绝对安全",
-    ],
-    ["SHA-256", item.sha256],
-    ["发布 ID", item.id],
-  ])
-    element("facts").append(text("dt", label), text("dd", value));
+  populateStoreDetailFacts(element("facts"), item, kinds, assetFactEntries(item));
   showDetail(trigger);
   controls();
 }
@@ -311,8 +301,9 @@ element("search").addEventListener("submit", (event) => {
   event.preventDefault();
   if (mutating) return;
   const q = element("query").value.trim();
-  const targetView = storeViews[view].unavailable ? "home" : view;
-  const nextFilters = storeViews[view].unavailable ? { q, kind: "" } : { ...filters, q };
+  const redirectHome = storeViews[view].unavailable || view === "games";
+  const targetView = redirectHome ? "home" : view;
+  const nextFilters = redirectHome ? { q, kind: "" } : { ...filters, q };
   return navigateStore(targetView, nextFilters);
 });
 for (const name of ["public", "library"])
@@ -367,6 +358,7 @@ assetMarket = initAssetMarket({
   isLoginEnabled: () => loginEnabled,
   refreshControls: controls,
 });
+gameFeed = initGameFeed({ element, status, getView: () => view });
 element("publish").addEventListener("click", () => publish("", element("publish")));
 element("space-publish").addEventListener("click", () =>
   publish(storeViews[view].space || "", element("space-publish")),
