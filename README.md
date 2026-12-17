@@ -1,5 +1,7 @@
 # AssetLibrary
 
+2026-12-17 最新上线：**`0.4.26` / `1b0fd6101e1a90e8182f9c51ad9ad93d1592b2e4`** 已完成游戏业务独立分仓并通过 SpringBok 原实例保数据升级（任务 `dc-003fb8c747994a1b8b48a074ec151fb5` / 运行 `49988872073` 七项通过）及平台独立验证（任务 `dc-276ea5bfb2d44bea92138e79b8a33bba` / 运行 `49989194001` 四项通过）。原内置游戏信息流、上传审核与跨端云存档服务已独立为 **`GameWarsServer`**（`https://gamewars.aiaimimi.com`，源码 `https://github.com/aiaimimi0920/GameWarsServer`）与 **`GameWarsClient`**（源码 `https://github.com/aiaimimi0920/GameWarsClient`），共用同一 NAccount 认证中心 `https://auth.aiaimimi.com`；AssetLibrary 专注托管应用、Capability、MCP 与美术素材生态，商店顶部“游戏 ↗”与旧 `#games` 分享锚点自动导向 `https://gamewars.aiaimimi.com`，既有 D1 业务表（含 `0018`、`0019` 空表结构）与 R2 包体 100% 原地保全。详见 [游戏业务独立拆分说明](docs/TROVE_GAME_FEED.md)。
+
 2026-12-04 [NAccount 3.5.1 切换](docs/NACCOUNT_PUBLIC_CUTOVER.md) 使用唯一 issuer
 `https://auth.aiaimimi.com`，不兼容旧认证。`0.4.20` 未通过部署数据保全检查；
 `0.4.21` 修正上传调度时间的误判，真实网页和新版 Loom 登录仍需独立验收。

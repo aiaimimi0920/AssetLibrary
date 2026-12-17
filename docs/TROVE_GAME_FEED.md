@@ -1,6 +1,12 @@
-# Trove 分片秒玩游戏流、并排爽点审核与跨端云存档（G1 + G2）
+# 游戏业务独立拆分记录（`0.4.26` 迁出至 GameWars，历史设计存档）
 
-本文档记录 `AssetLibrary`（后端 API、Web `#games` 两态游戏流、`/workspace` 并排审核台与 `pack:game` 打包器）与独立客户端引擎仓库 `C:\Users\Public\Project\Trove`（`trove-core` Rust 核心、`trove-sdk.js` 与两款实机爽点分片示例游戏）的契约与边界。
+> **2026-12-17 状态更新（`AssetLibrary 0.4.26`）**：分片秒玩游戏平台业务已正式从 `AssetLibrary` 抽离为两个独立公开仓库：
+> - **服务端与 Web 端**：`GameWarsServer`（`https://github.com/aiaimimi0920/GameWarsServer`，正式域名 `https://gamewars.aiaimimi.com`，独立 D1 `gamewars-db` 与私有 R2 `gamewars-objects`）
+> - **五端原生客户端与 Rust 核心引擎**：`GameWarsClient`（`https://github.com/aiaimimi0920/GameWarsClient`）
+>
+> `AssetLibrary 0.4.26`（`1b0fd6101e1a90e8182f9c51ad9ad93d1592b2e4`）已移除本仓中的 `/v1/games/*`、`/v1/game-*`、`/readyz/games` 路由与前端游戏面板，商店导航“游戏 ↗”及历史 `/#games?...` 访问自动跳转至 `https://gamewars.aiaimimi.com`；为遵守 SpringBok 保数据迁移契约，`db/0018_trove_games.sql` 与 `db/0019_trove_game_social.sql` 迁移脚本及已建表结构保留原地、不执行 `DROP`。下文内容仅作为 `0.4.25` 及更早批次的历史架构记录保留，最新协议以 `GameWarsServer/docs/GAMEWARS_PROTOCOL.md` 为准。
+
+本文档记录 `0.4.25` 拆分前 `AssetLibrary`（后端 API、Web `#games` 两态游戏流、`/workspace` 并排审核台与 `pack:game` 打包器）与客户端引擎仓库（`trove-core` Rust 核心、`trove-sdk.js` 与两款实机爽点分片示例游戏）的历史契约与边界。
 
 ## 1. 五端产品角色与准入红线
 

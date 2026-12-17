@@ -1,5 +1,7 @@
 # AssetLibrary 新项目开发规则
 
+2026-12-17 最新线上（`0.4.26` / `1b0fd6101e1a90e8182f9c51ad9ad93d1592b2e4`）：按用户要求已将游戏平台业务整体抽离至独立公开仓库 `GameWarsServer`（`https://github.com/aiaimimi0920/GameWarsServer`，经 SpringBok 部署于 `https://gamewars.aiaimimi.com`）与 `GameWarsClient`（`https://github.com/aiaimimi0920/GameWarsClient`）。AssetLibrary 已移除原 `/v1/games/*`、`/v1/game-*`、`/readyz/games` 与游戏 Web 模块（静态资源由 26 减为 22 项），商店导航“游戏 ↗”及历史 `#games` 链接统一跳转至 `https://gamewars.aiaimimi.com`；为满足 SpringBok 保数据迁移校验，`db/0018_trove_games.sql` 与 `db/0019_trove_game_social.sql` 保留原地、不执行 `DROP`。本次 `0.4.26` 已通过 GitHub CI（运行 `49988755107`）、SpringBok 原实例 `update`（`dc-003fb8c747994a1b8b48a074ec151fb5` / 运行 `49988872073` 七项通过）及平台独立 `verify`（`dc-276ea5bfb2d44bea92138e79b8a33bba` / 运行 `49989194001` 四项通过）。后续游戏业务演进均在 `GameWarsServer` 与 `GameWarsClient` 独立推进，不在本仓恢复游戏路由。
+
 2026-10-16 最新用户决定覆盖下文旧扫描前置要求：暂停扫描器开发及研究，允许正式业务上传、发布、下载未扫描包，扫描机制由用户后续实现。阶段完成以 A 上传“颜色迁移”Art、B 在 Loom 下载、安装并实际生成处理结果为准。用户已明确回复“同意”，授权为此新增策略执行保数据表结构迁移；仍须先备份、验证迁移与失败回滚、保留原业务记录和 R2 包体。不得伪造扫描 clean 或 cloudValidated。详见 `docs/UNSCANNED_DISTRIBUTION_STAGE.md`。当前新代码尚未上线，不把需求授权或本地通过当成线上完成。
 
 2026-10-16 当前状态：NAccount 正式接入已实现，AssetLibrary 已经 SpringBok 部署到
