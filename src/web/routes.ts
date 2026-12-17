@@ -7,10 +7,6 @@ import beaver from "./beaver.svg";
 import distribution from "./distribution.client.js";
 import distributionRender from "./distribution-render.client.js";
 import download from "./download.client.js";
-import gameBridge from "./game-bridge.client.js";
-import gameFeed from "./game-feed.client.js";
-import gameFeedStyle from "./game-feed.css";
-import gameWorkspace from "./game-workspace.client.js";
 import page from "./index.html";
 import render from "./render.client.js";
 import resource from "./resource.client.js";
@@ -34,12 +30,8 @@ const assets: Record<string, [string, string]> = {
   "/store-shell.css": [storeShell, "text/css"],
   "/store-showcase.css": [storeShowcase, "text/css"],
   "/asset-market.css": [assetMarketStyle, "text/css"],
-  "/game-feed.css": [gameFeedStyle, "text/css"],
   "/store-view.client.js": [storeView, "text/javascript"],
   "/asset-market.client.js": [assetMarket, "text/javascript"],
-  "/game-bridge.client.js": [gameBridge, "text/javascript"],
-  "/game-feed.client.js": [gameFeed, "text/javascript"],
-  "/game-workspace.client.js": [gameWorkspace, "text/javascript"],
   "/beaver.svg": [beaver, "image/svg+xml"],
   "/app.client.js": [app, "text/javascript"],
   "/api.client.js": [api, "text/javascript"],

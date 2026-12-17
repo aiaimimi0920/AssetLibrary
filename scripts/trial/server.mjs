@@ -26,7 +26,6 @@ const assets = new Set([
   "/store-shell.css",
   "/store-showcase.css",
   "/asset-market.css",
-  "/game-feed.css",
   "/workspace.css",
   "/beaver.svg",
   ...[
@@ -43,9 +42,6 @@ const assets = new Set([
     "store",
     "store-view",
     "asset-market",
-    "game-bridge",
-    "game-feed",
-    "game-workspace",
   ].map((name) => `/${name}.client.js`),
 ]);
 
@@ -85,14 +81,10 @@ export async function serveTrial(runtime, { port = 0, onStop, largeApplications 
       });
       reply.end(type === "application/json" ? JSON.stringify(value) : value);
     };
-    const isSandboxedGameRead =
-      ["GET", "HEAD"].includes(request.method) &&
-      (request.url?.startsWith("/v1/games/play/") || request.url?.startsWith("/v1/games/preview/"));
     if (
       request.headers.host !== new URL(origin).host ||
-      (!isSandboxedGameRead &&
-        ((request.headers.origin && request.headers.origin !== origin) ||
-          ["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])))
+      (request.headers.origin && request.headers.origin !== origin) ||
+      ["cross-site", "same-site"].includes(request.headers["sec-fetch-site"])
     )
       return send(403, { error: "TRIAL_ORIGIN_DENIED" });
     if (!request.url.startsWith("/") || request.url.startsWith("//"))

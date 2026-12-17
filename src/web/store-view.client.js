@@ -79,9 +79,27 @@ export const assetLicenseLabels = {
   open_source: "开源许可",
 };
 
+export const GAMEWARS_ORIGIN = "https://gamewars.aiaimimi.com";
+
+export function gameWarsRedirect(hash = "") {
+  const [name, search = ""] = hash.replace(/^#/, "").split("?");
+  if (name !== "games") return null;
+  const params = new URLSearchParams(search);
+  const publication = params.get("publication") || "";
+  const slice = params.get("slice") || "";
+  const next = new URLSearchParams();
+  if (
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(publication) &&
+    (!params.has("slice") || /^(?:~overview|[a-z0-9][a-z0-9-]{0,63})$/.test(slice))
+  ) {
+    next.set("publication", publication);
+    if (slice) next.set("slice", slice);
+  }
+  return `${GAMEWARS_ORIGIN}/${next.size ? `?${next}` : ""}`;
+}
+
 export const storeViews = {
   home: { title: "发现好东西", kinds: Object.keys(storeKinds) },
-  games: { title: "游戏", gameFeed: true, kinds: [] },
   apps: { title: "应用", section: "applications", kinds: ["application"] },
   loom: { title: "Loom 扩展", section: "loom", kinds: ["art", "capability", "mcp"] },
   assets: { title: "素材", section: "assets", kinds: ["art"] },
@@ -125,19 +143,6 @@ export function readStoreRoute(hash = "") {
     const space = params.get("space") || "";
     if (Object.hasOwn(spaceLabels, space)) filters.space = space;
   }
-  if (view === "games") {
-    const publication = params.get("publication") || "";
-    const slice = params.get("slice") || "";
-    if (
-      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(publication) &&
-      (!params.has("slice") || /^(?:~overview|[a-z0-9][a-z0-9-]{0,63})$/.test(slice))
-    ) {
-      filters.publication = publication;
-      if (slice) filters.slice = slice;
-    } else if (params.has("publication") || params.has("slice")) {
-      filters.invalidShare = true;
-    }
-  }
   return { view, filters };
 }
 
@@ -150,10 +155,6 @@ export function storeRoute(view, filters) {
       if (filters[key]) params.set(key, filters[key]);
     }
   }
-  if (view === "games" && filters.publication) {
-    params.set("publication", filters.publication);
-    if (filters.slice) params.set("slice", filters.slice);
-  }
   const path = view.startsWith("app:") ? `app/${view.slice(4)}` : view;
   return `#${path}${params.size ? `?${params}` : ""}`;
 }
@@ -162,7 +163,6 @@ export function storeRoute(view, filters) {
 export function paintStoreView(element, view, filters) {
   const config = storeViews[view];
   const available = !config.unavailable;
-  const isGames = view === "games";
   const isRequests = view === "assets" && filters.mode === "requests";
   const space = config.space ? applicationSpaces[config.space] : null;
   document.title = `${isRequests ? "求购广场" : config.title} · Trove`;
@@ -177,8 +177,7 @@ export function paintStoreView(element, view, filters) {
     element("space-tagline").textContent = space.tagline;
     element("space-description").textContent = space.description;
   }
-  if (element("game-feed")) element("game-feed").hidden = !isGames;
-  element("catalog").hidden = !available || isRequests || isGames;
+  element("catalog").hidden = !available || isRequests;
   element("unavailable").hidden = available;
   element("unavailable-title").textContent = config.title;
   element("unavailable-hint").textContent = config.unavailable || "";
@@ -192,7 +191,7 @@ export function paintStoreView(element, view, filters) {
   ]
     .filter(Boolean)
     .join(" · ");
-  for (const name of ["home", "games", "apps", "loom", "assets", "community", "library"]) {
+  for (const name of ["home", "apps", "loom", "assets", "community", "library"]) {
     const button = element(
       name === "home" ? "public" : name === "library" ? name : `section-${name}`,
     );

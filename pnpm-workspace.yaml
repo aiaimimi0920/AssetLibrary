@@ -5,5 +5,6 @@ onlyBuiltDependencies:
   - workerd
 overrides:
   "miniflare>sharp": 0.35.5
+  "sharp>semver": ">=7.8.6"
   "miniflare>undici": 7.30.2
   "miniflare>ws": 8.23.0

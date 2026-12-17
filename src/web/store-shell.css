@@ -169,8 +169,11 @@
 .store-utilities {
   gap: 16px;
 }
-.store-scope button {
+.store-scope button,
+.store-scope .store-external-link {
   position: relative;
+  display: inline-flex;
+  align-items: center;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -180,7 +183,9 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--muted);
+  text-decoration: none;
 }
+.store-scope .store-external-link:hover,
 .store-scope button[aria-pressed="false"]:hover:not(:disabled) {
   color: var(--text);
   background: transparent;

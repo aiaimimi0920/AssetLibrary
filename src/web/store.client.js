@@ -9,12 +9,13 @@ import {
 } from "./api.client.js";
 import { assetFactEntries, initAssetMarket, renderAssetBadges } from "./asset-market.client.js";
 import { savePackage } from "./download.client.js";
-import { initGameFeed } from "./game-feed.client.js";
 import { createDownloadTransfer } from "./resume-download.client.js";
 import {
   applicationSpaces,
   applyStoreActionLocks,
   bindModalScrollLock,
+  GAMEWARS_ORIGIN,
+  gameWarsRedirect,
   paintStoreView,
   populateStoreDetailFacts,
   readStoreRoute,
@@ -43,13 +44,13 @@ let filters = { q: "", kind: "" };
 let opener = null;
 let publishOpener = null;
 let loginEnabled = false;
+const initialGameRedirect = gameWarsRedirect(window.location.hash);
 const initialRoute = readStoreRoute(window.location.hash);
 let view = initialRoute.view === "library" ? "home" : initialRoute.view;
 filters = initialRoute.view === "library" ? filters : initialRoute.filters;
 const viewFilters = new Map();
 let pendingRoute = null;
 let assetMarket;
-let gameFeed;
 const transfer = createDownloadTransfer((pending) => {
   element("download-status").textContent = pending
     ? `${pending.offset} / ${pending.total} bytes${pending.resumable ? "；可手动继续。" : "；正在下载并校验。"}`
@@ -75,7 +76,6 @@ function context() {
         : "搜索名称…";
 }
 function writeRoute(replace = true) {
-  if (view === "games" && filters.invalidShare) return;
   const hash = storeRoute(view, filters);
   if (window.location.hash !== hash)
     window.history?.[replace ? "replaceState" : "pushState"](null, "", hash);
@@ -128,8 +128,6 @@ function clearIdentity() {
   selected = null;
   transfer.clear();
   assetMarket?.reset();
-  gameFeed?.leave();
-  gameFeed?.resetIdentity();
   element("results").replaceChildren();
   element("detail").close();
   element("publish-dialog").close();
@@ -202,17 +200,11 @@ async function load(signal, after = "", reload = false) {
   selected = null;
   element("detail").close();
   element("empty").hidden = true;
-  if (view !== "games") gameFeed?.leave();
   context();
   writeRoute();
   if (storeViews[view].unavailable) {
     element("results").replaceChildren();
     status(storeViews[view].unavailable);
-    return;
-  }
-  if (view === "games") {
-    element("results").replaceChildren();
-    await gameFeed.load(signal, reload, filters);
     return;
   }
   if (view === "assets" && filters.mode === "requests") {
@@ -301,14 +293,18 @@ element("search").addEventListener("submit", (event) => {
   event.preventDefault();
   if (mutating) return;
   const q = element("query").value.trim();
-  const redirectHome = storeViews[view].unavailable || view === "games";
+  const redirectHome = storeViews[view].unavailable;
   const targetView = redirectHome ? "home" : view;
   const nextFilters = redirectHome ? { q, kind: "" } : { ...filters, q };
   return navigateStore(targetView, nextFilters);
 });
 for (const name of ["public", "library"])
   element(name).addEventListener("click", () => navigateStore(name === "public" ? "home" : name));
-for (const name of ["games", "apps", "loom", "assets", "community"])
+element("section-games").addEventListener("click", (event) => {
+  event?.preventDefault?.();
+  window.location.assign(GAMEWARS_ORIGIN);
+});
+for (const name of ["apps", "loom", "assets", "community"])
   element(`section-${name}`).addEventListener("click", () => navigateStore(name));
 for (const kind of ["all", ...Object.keys(kinds)])
   element(`category-${kind}`).addEventListener("click", () =>
@@ -358,7 +354,6 @@ assetMarket = initAssetMarket({
   isLoginEnabled: () => loginEnabled,
   refreshControls: controls,
 });
-gameFeed = initGameFeed({ element, status, getView: () => view });
 element("publish").addEventListener("click", () => publish("", element("publish")));
 element("space-publish").addEventListener("click", () =>
   publish(storeViews[view].space || "", element("space-publish")),
@@ -423,6 +418,13 @@ window.addEventListener("pagehide", () => {
 bindModalScrollLock(element);
 window.addEventListener("hashchange", () => {
   if (window.location.hash === "#store-main") return;
+  const externalGame = gameWarsRedirect(window.location.hash);
+  if (externalGame) {
+    job?.abort();
+    stopRequests();
+    window.location.assign(externalGame);
+    return;
+  }
   pendingRoute = readStoreRoute(window.location.hash);
   if (job) job.abort();
   else if (!initializing) {
@@ -434,6 +436,11 @@ window.addEventListener("hashchange", () => {
 
 // 目录与 session 各读取一次；登录状态不可阻止匿名目录查询，也不启动后台轮询。
 export const ready = (async () => {
+  if (initialGameRedirect) {
+    initializing = false;
+    window.location.assign(initialGameRedirect);
+    return;
+  }
   controls();
   const current = initialization;
   const [session] = await Promise.all([

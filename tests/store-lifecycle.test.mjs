@@ -223,7 +223,7 @@ test("未完成下载可关闭重开，浏览其他资产不把原任务挂到�
   assert.equal(app.element("detail-title").textContent, other.title);
   assert.equal(app.element("transfer").hidden, true);
   click(app.element("detail-close"));
-  await click(app.element("section-games"));
+  await click(app.element("section-community"));
   assert.equal(app.element("catalog").hidden, true);
   assert.equal(app.element("transfer-open").hidden, false);
   const requests = app.requests.length;

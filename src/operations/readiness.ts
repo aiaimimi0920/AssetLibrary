@@ -22,20 +22,6 @@ const tables = [
   "download_grant_events",
   "download_tickets",
 ];
-const gameTables = [
-  "games",
-  "game_blobs",
-  "game_versions",
-  "game_version_files",
-  "game_version_slices",
-  "game_publications",
-  "game_preview_tickets",
-  "game_saves",
-  "game_events",
-  "game_creators",
-  "game_reactions",
-  "game_creator_follows",
-];
 
 async function hasTables(db: D1Database, required: string[]) {
   const row = await db
@@ -95,18 +81,6 @@ export async function readiness(env: UploadEnv & IdentityConfig & NAccountEnv & 
         malwareScanning: "not_required",
       },
     },
-    ready ? 200 : 503,
-  );
-}
-
-export async function gameReadiness(env: Pick<UploadEnv, "DB" | "QUARANTINE">) {
-  const [database, storage] = await Promise.all([
-    probe(() => hasTables(env.DB, gameTables)),
-    storageReady(env.QUARANTINE),
-  ]);
-  const ready = database === "available" && storage === "available";
-  return json(
-    { status: ready ? "ready" : "degraded", checks: { database, storage } },
     ready ? 200 : 503,
   );
 }

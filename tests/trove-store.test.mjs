@@ -21,6 +21,7 @@ test("Trove 品牌、五类顺序和发布登录使用固定同源入口", async
     [...html.matchAll(/id="store-section-([a-z]+)"/g)].map((m) => m[1]),
     ["games", "apps", "loom", "assets", "community"],
   );
+  assert.match(html, /id="store-section-games"[^>]*href="https:\/\/gamewars\.aiaimimi\.com"/);
   assert.match(html, /action="\/auth\/login\?returnTo=workspace" method="post"/);
   assert.doesNotMatch(html, /href="\/workspace"[^>]*>发布/);
 });
@@ -36,63 +37,28 @@ test("hash 路由保留字面查询，丢弃未知分类与不适用包类型", 
   assert.equal(readStoreRoute(`#assets?q=${"a".repeat(101)}`).filters.q.length, 100);
 });
 
-test("分享链接打开指定非首段，秒玩参数正确；作品链接打开默认段；无效链接不跳推荐", async (t) => {
+test("游戏导航与旧版 #games 书签/分享链接直接跳转独立站点 gamewars.aiaimimi.com", async (t) => {
   const publicationId = "22222222-2222-4222-8222-222222222222";
-  const path = `/v1/games/feed/${publicationId}`;
-  const shared = {
-    publicationId,
-    gameId: publicationId,
-    title: "测试分享作品",
-    label: "v1",
-    entryUrl: `/v1/games/play/${publicationId}/index.html`,
-    defaultSliceId: "first",
-    totalBytes: 120,
-    climaxSlices: ["first", "second"].map((id) => ({
-      id,
-      title: id,
-      clipUrl: `/${id}.mp4`,
-      preloadBytes: 32,
-      loadoutTags: [id],
-    })),
-  };
-  const route = `#games?publication=${publicationId}`;
-  const app = await store(
+  const shared = await store(
     t,
-    (url) => {
-      if (url === "/auth/session") return Response.json({ enabled: false });
-      if (url === path) return Response.json(shared);
-      return Response.json({ error: "NOT_FOUND" }, { status: 404 });
-    },
-    { hash: `${route}&slice=second` },
+    () => Response.json({ error: "UNEXPECTED_FETCH" }, { status: 500 }),
+    { hash: `#games?publication=${publicationId}&slice=second` },
   );
-  await app.ready;
-  const root = app.element("game-feed");
-  function findNode(node, predicate) {
-    if (predicate(node)) return node;
-    for (const child of node.children) {
-      const match = findNode(child, predicate);
-      if (match) return match;
-    }
-  }
-  const video = findNode(root, (node) => node.tagName === "VIDEO");
-  assert.equal(app.requests.at(-1).path, path);
-  assert.equal(video.attributes.get("src"), "/second.mp4");
-  await click(findNode(root, (node) => node.id === "store-game-play-slice"));
-  const iframe = findNode(root, (node) => node.tagName === "IFRAME");
-  assert.equal(iframe.attributes.get("src"), `${shared.entryUrl}?mode=slice&slice=second`);
-  assert.equal(iframe.attributes.get("sandbox"), "allow-scripts");
+  await shared.ready;
+  assert.equal(shared.requests.length, 0);
+  assert.deepEqual(shared.redirects, [
+    `https://gamewars.aiaimimi.com/?publication=${publicationId}&slice=second`,
+  ]);
 
-  await app.navigate(route);
-  assert.equal(video.attributes.get("src"), "/first.mp4");
-  await app.navigate(`${route}&slice=missing`);
-  assert.match(app.element("status").textContent, /分享片段已不可用/);
-  assert.equal(findNode(root, (node) => node.className === "gf-deck").hidden, true);
-  await app.navigate("#games?publication=bad&slice=second");
-  assert.match(app.element("status").textContent, /分享链接无效/);
-  assert.ok(app.requests.every(({ path: pathname }) => !pathname.startsWith("/v1/games/feed?")));
+  shared.navigate("#games?publication=bad&slice=second");
+  assert.equal(shared.requests.length, 0);
+  assert.deepEqual(shared.redirects, [
+    `https://gamewars.aiaimimi.com/?publication=${publicationId}&slice=second`,
+    "https://gamewars.aiaimimi.com/",
+  ]);
 });
 
-test("三个真实分区附固定过滤，不把游戏和社区当成假目录", async (t) => {
+test("三个真实分区附固定过滤，游戏外跳独立站，不把社区当成假目录", async (t) => {
   const app = await store(t, respond());
   await app.ready;
   for (const [view, section, visible] of [
@@ -106,16 +72,14 @@ test("三个真实分区附固定过滤，不把游戏和社区当成假目录",
     for (const kind of ["art", "capability", "mcp", "application"])
       assert.equal(app.element(`category-${kind}`).hidden, !visible.includes(kind));
   }
+  const beforeGames = app.requests.length;
   await click(app.element("section-games"));
-  assert.ok(app.requests.at(-1).path.startsWith("/v1/games/feed?"));
-  assert.equal(app.element("game-feed").hidden, false);
-  assert.equal(app.element("catalog").hidden, true);
-  assert.equal(app.element("unavailable").hidden, true);
+  assert.equal(app.requests.length, beforeGames);
+  assert.deepEqual(app.redirects, ["https://gamewars.aiaimimi.com"]);
 
   const count = app.requests.length;
   await click(app.element("section-community"));
   assert.equal(app.requests.length, count);
-  assert.equal(app.element("game-feed").hidden, true);
   assert.equal(app.element("catalog").hidden, true);
   assert.equal(app.element("unavailable").hidden, false);
   assert.match(app.element("unavailable-hint").textContent, /尚未开放/);
